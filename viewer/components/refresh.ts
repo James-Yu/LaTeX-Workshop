@@ -83,17 +83,21 @@ async function reloadDocument() {
     try {
         // open() closes the previous document and destroys its loading task and worker.
         await PDFViewerApplication.open({ url: `${utils.pdfFilePrefix}${encodedPath}` })
+        let pagesLoaded = false
+        const pages = Promise.resolve(PDFViewerApplication.pdfViewer.pagesPromise).then(() => {
+            pagesLoaded = true
+            onPageRendered?.()
+        })
         const rendered = new Promise<void>(resolve => {
             onPageRendered = () => {
-                if (allPagesRendered()) {
+                if (pagesLoaded && allPagesRendered()) {
                     resolve()
                 }
             }
             PDFViewerApplication.eventBus.on('pagerendered', onPageRendered)
-            onPageRendered()
         })
         await Promise.race([
-            Promise.all([PDFViewerApplication.pdfViewer.pagesPromise, rendered]),
+            Promise.all([pages, rendered]),
             new Promise<void>(resolve => { renderTimeout = window.setTimeout(resolve, 1000) })
         ])
     } finally {
