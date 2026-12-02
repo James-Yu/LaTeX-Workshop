@@ -251,7 +251,7 @@ function parseAst(node: Ast.Node, filePath: string, defined?: Set<string>): CmdE
             args = (node.args?.[3].openMark === '[' ? '[]' : '{}') + '{}'.repeat(parseInt(node.args?.[2].content?.[0].content) - 1)
         }
     } else if (node.type === 'macro' &&
-        ['ReNewDocumentCommand', 'NewDocumentCommand', 'ProvideDocumentCommand', 'DeclareDocumentCommand'].includes(node.content) &&
+        ['RenewDocumentCommand', 'NewDocumentCommand', 'ProvideDocumentCommand', 'DeclareDocumentCommand'].includes(node.content) &&
         node.args?.length === 3 && node.args[0]?.content?.[0]?.type === 'macro') {
         found = true
         name = node.args[0].content[0].content

@@ -96,12 +96,14 @@ describe(path.basename(__filename).split('.')[0] + ':', () => {
             assert.ok(!macros.includes('\\testA{}'))
             assert.ok(!macros.includes('\\testB[]{}'))
             assert.ok(!macros.includes('\\testC{}[][]{}{}'))
+            assert.ok(!macros.includes('\\testD[]{}'))
 
             readStub.resolves(`
                 \\NewDocumentCommand\\testNoArg{}{ABC}
                 \\DeclareDocumentCommand\\testA{m}{ABC #1}
                 \\NewDocumentCommand{\\testB}{O{}m}{ABC #2 #1}
                 \\ProvideDocumentCommand{\\testC}{m o O{} m r() m}{ABC}
+                \\RenewDocumentCommand{\\testD}{o m}{ABC #2}
             `)
             await lw.cache.refreshCache(texPath)
             macros = getMacros()
@@ -109,6 +111,7 @@ describe(path.basename(__filename).split('.')[0] + ':', () => {
             assert.ok(macros.includes('\\testA{}'))
             assert.ok(macros.includes('\\testB[]{}'))
             assert.ok(macros.includes('\\testC{}[][]{}{}'))
+            assert.ok(macros.includes('\\testD[]{}'))
         })
 
         it('should remove `%keyvals` from macro argument hints', async () => {
