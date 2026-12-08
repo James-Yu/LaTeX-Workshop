@@ -2,7 +2,10 @@ import * as vscode from 'vscode'
 import { stripComments } from '../../utils/utils'
 
 export function getColor() {
-    return vscode.window.activeColorTheme.kind === vscode.ColorThemeKind.Light ? '#000000' : '#ffffff'
+    return (
+        vscode.window.activeColorTheme.kind === vscode.ColorThemeKind.Light ||
+        vscode.window.activeColorTheme.kind === vscode.ColorThemeKind.HighContrastLight
+    ) ? '#000000' : '#ffffff'
 }
 
 export function mathjaxify(tex: string, envname: string, opt = { stripLabel: true }): string {

@@ -326,7 +326,10 @@ function getParams(): PdfViewerParams {
     const configuration = vscode.workspace.getConfiguration('latex-workshop')
     const invertType = configuration.get('view.pdf.invertMode.enabled') as string
     const invertEnabled =
-        (invertType === 'auto' && vscode.window.activeColorTheme.kind === vscode.ColorThemeKind.Dark) ||
+        (invertType === 'auto' && (
+            vscode.window.activeColorTheme.kind === vscode.ColorThemeKind.Dark ||
+            vscode.window.activeColorTheme.kind === vscode.ColorThemeKind.HighContrast
+        )) ||
         invertType === 'always' ||
         (invertType === 'compat' && (configuration.get('view.pdf.invert') as number) > 0)
     const pack: PdfViewerParams = {
@@ -361,7 +364,10 @@ function getParams(): PdfViewerParams {
                 pageBorderColor: configuration.get('view.pdf.color.dark.pageBorderColor', 'lightgrey'),
             },
         },
-        codeColorTheme: vscode.window.activeColorTheme.kind === vscode.ColorThemeKind.Light ? 'light' : 'dark',
+        codeColorTheme: (
+            vscode.window.activeColorTheme.kind === vscode.ColorThemeKind.Light ||
+            vscode.window.activeColorTheme.kind === vscode.ColorThemeKind.HighContrastLight
+        ) ? 'light' : 'dark',
         keybindings: {
             synctex: configuration.get('view.pdf.internal.synctex.keybinding') as 'ctrl-click' | 'double-click',
         },
