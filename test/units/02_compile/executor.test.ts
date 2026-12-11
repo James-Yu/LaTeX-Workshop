@@ -187,9 +187,24 @@ describe(path.basename(__filename).split('.')[0] + ':', () => {
     })
 
     describe('Executor.run preparation', () => {
-        it('returns without an active editor', async () => {
+        it('returns from a manual build without an active editor', async () => {
             activeEditor.restore()
             await executor.run({isAuto: false, isBibChanged: false})
+            assert.ok(createRecipe.notCalled)
+            assert.hasLog('active editor is undefined')
+        })
+
+        it('builds the known root on auto build without an active editor', async () => {
+            activeEditor.restore()
+            set.root('main.tex')
+            await executor.run({isAuto: true, isBibChanged: false})
+            assert.ok(createExternal.calledOnceWith(sinon.match.any, path.dirname(rootFile), rootFile))
+            assert.ok(createRecipe.calledOnceWithExactly(rootFile, 'latex', undefined))
+        })
+
+        it('returns from an auto build without an active editor or a known root', async () => {
+            activeEditor.restore()
+            await executor.run({isAuto: true, isBibChanged: false})
             assert.ok(createRecipe.notCalled)
             assert.hasLog('active editor is undefined')
         })
