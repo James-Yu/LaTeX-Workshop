@@ -65,15 +65,15 @@ export class DefinitionProvider implements vscode.DefinitionProvider {
 
         if (token.startsWith('\\')) {
             // definedCmds is keyed by name+args (e.g. "foo[]{}{}")
-            const definedCmds = lw.completion.macro.getData().definedCmds;
-            const name = token.slice(1);
-            let macro = definedCmds.get(name);
+            const definedCmds = lw.completion.macro.getData().definedCmds
+            const name = token.slice(1)
+            let macro = definedCmds.get(name)
             if (!macro) {
                 // match a key whose name part equals the token
                 for (const [sig, entry] of definedCmds) {
                     if (sig.startsWith(name + '[') || sig.startsWith(name + '{')) {
-                        macro = entry;
-                        break;
+                        macro = entry
+                        break
                     }
                 }
             }
