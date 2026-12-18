@@ -130,16 +130,23 @@ export class Executor {
         isBibChanged: boolean
     }): Promise<Plan | undefined> {
         const activeEditor = vscode.window.activeTextEditor
-        if (!activeEditor) {
+        // An auto build of a known root stands in for the editor, so it also runs while a webview has focus.
+        const documentPath = activeEditor?.document.fileName ?? (request.isAuto ? lw.root.file.path : undefined)
+        if (documentPath === undefined) {
             logger.log('Cannot start to build because the active editor is undefined.')
             return
         }
 
-        logger.log(`The document of the active editor: ${activeEditor.document.uri.toString(true)}`)
-        logger.log(`The languageId of the document: ${activeEditor.document.languageId}`)
-        const target = await this.findBuildTarget(request, activeEditor)
-        const fallbackCwd = path.dirname(activeEditor.document.fileName)
-        const external = Recipe.createExternal(activeEditor.document.uri, fallbackCwd, target.rootFile)
+        const documentUri = activeEditor?.document.uri ?? lw.file.toUri(documentPath)
+        if (activeEditor) {
+            logger.log(`The document of the active editor: ${documentUri.toString(true)}`)
+            logger.log(`The languageId of the document: ${activeEditor.document.languageId}`)
+        } else {
+            logger.log(`Auto build without an active editor uses the root file: ${documentUri.toString(true)}`)
+        }
+        const target = await this.findBuildTarget(request, documentUri, activeEditor?.document.languageId)
+        const fallbackCwd = path.dirname(documentPath)
+        const external = Recipe.createExternal(documentUri, fallbackCwd, target.rootFile)
         if (external) {
             if (this._activePlan) {
                 void logger.showErrorMessageWithCompilerLogButton('Please wait for the current build to finish.')
@@ -176,12 +183,13 @@ export class Executor {
      */
     private async findBuildTarget(
         request: {isAuto: boolean, isBibChanged: boolean},
-        activeEditor: vscode.TextEditor
+        documentUri: vscode.Uri,
+        editorLanguageId?: string
     ): Promise<{rootFile?: string, languageId?: string}> {
         if (request.isAuto) {
             let rootFile = lw.root.file.path
             let languageId = lw.root.file.langId
-            const scope = rootFile ? lw.file.toUri(rootFile) : activeEditor.document.uri
+            const scope = rootFile ? lw.file.toUri(rootFile) : documentUri
             const configuration = vscode.workspace.getConfiguration('latex-workshop', scope)
             if (!request.isBibChanged && lw.root.subfiles.path && configuration.get('latex.rootFile.useSubFile')) {
                 rootFile = lw.root.subfiles.path
@@ -190,7 +198,7 @@ export class Executor {
             return {rootFile, languageId}
         }
 
-        if (!lw.file.hasLaTeXLangId(activeEditor.document.languageId)) {
+        if (editorLanguageId === undefined || !lw.file.hasLaTeXLangId(editorLanguageId)) {
             return {}
         }
         await lw.root.find()
