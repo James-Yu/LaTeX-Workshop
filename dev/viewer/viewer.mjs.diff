@@ -1,5 +1,5 @@
 diff --git a/../../web/viewer.mjs b/../viewer/viewer.mjs
-index 5e5ca503..490927b8 100644
+index 5e5ca503..3b79344a 100644
 --- a/../../web/viewer.mjs
 +++ b/../viewer/viewer.mjs
 @@ -5664,7 +5664,7 @@ const defaultOptions = new Map([["allowedGlobalEvents", {
@@ -77,6 +77,15 @@ index 5e5ca503..490927b8 100644
      };
    }
  }
+@@ -10903,7 +10903,7 @@ class BaseTreeViewer {
+     if (hasAnyNesting) {
+       this.container.classList.add("withNesting");
+       this._lastToggleIsShow = !fragment.querySelector(".treeItemsHidden");
+-      this.container.addEventListener("click", e => {
++      this.container.addEventListener("click", this._onTreeItemClick ??= e => {
+         const {
+           target
+         } = e;
 @@ -14126,6 +14126,9 @@ function renderProgress(index, total) {
  }
  window.addEventListener("keydown", function (event) {

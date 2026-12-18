@@ -20,8 +20,16 @@ with open(args.web + '/viewer.html', 'rt', encoding='utf-8') as fin:
 
 with open(args.web + '/viewer.mjs', 'rt', encoding='utf-8') as fin:
     with open(args.viewer + '/viewer.mjs', 'wt', encoding='utf-8') as fout:
-        currentClass = ''
+        inBaseTreeViewer = False
         for line in fin:
+            if line.startswith('class BaseTreeViewer {'):
+                inBaseTreeViewer = True
+            elif line.startswith('}'):
+                inBaseTreeViewer = False
+            if inBaseTreeViewer:
+                # Reuse the callback so addEventListener deduplicates it across PDF refreshes (#5049).
+                line = line.replace('this.container.addEventListener("click", e => {',
+                                    'this.container.addEventListener("click", this._onTreeItemClick ??= e => {')
             line = line \
                 .replace('''this.switchView(view, true);''', '''this.switchView(view, false);''') \
                 .replace('''console.warn(`[fluent] Missing translations in ${locale}: ${ids}`);''', '''// console.warn(`[fluent] Missing translations in ${locale}: ${ids}`);''') \

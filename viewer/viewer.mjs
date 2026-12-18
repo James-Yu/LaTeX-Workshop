@@ -10903,7 +10903,7 @@ class BaseTreeViewer {
     if (hasAnyNesting) {
       this.container.classList.add("withNesting");
       this._lastToggleIsShow = !fragment.querySelector(".treeItemsHidden");
-      this.container.addEventListener("click", e => {
+      this.container.addEventListener("click", this._onTreeItemClick ??= e => {
         const {
           target
         } = e;
