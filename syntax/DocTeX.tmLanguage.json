@@ -601,6 +601,43 @@
         "embedded-code-env": {
             "patterns": [
                 {
+                    "begin": "\\s*\\\\begin\\{((?:mpost|mplibcode|metapost)\\*?)\\}(?:\\[.*\\])?",
+                    "captures": {
+                        "0": {
+                            "patterns": [
+                                {
+                                    "include": "#macro-with-args-tokenizer"
+                                }
+                            ]
+                        }
+                    },
+                    "end": "\\\\end\\{\\1\\}",
+                    "contentName": "source.metapost",
+                    "patterns": [
+                        {
+                            "include": "source.metapost"
+                        }
+                    ]
+                },
+                {
+                    "begin": "\\s*((\\\\)mplib)",
+                    "captures": {
+                        "1": {
+                            "name": "support.function.verb.latex"
+                        },
+                        "2": {
+                            "name": "punctuation.definition.function.latex"
+                        }
+                    },
+                    "end": "((\\\\)endmplib)",
+                    "contentName": "source.metapost",
+                    "patterns": [
+                        {
+                            "include": "source.metapost"
+                        }
+                    ]
+                },
+                {
                     "begin": "(?:^\\s*)?\\\\begin\\{(lstlisting|minted|pyglist)\\}(?=\\[|\\{)",
                     "captures": {
                         "0": {
@@ -844,6 +881,27 @@
                             "patterns": [
                                 {
                                     "include": "source.lua"
+                                }
+                            ]
+                        },
+                        {
+                            "begin": "(?:\\G|(?<=\\]))(\\{)((?:metapost))(\\})",
+                            "beginCaptures": {
+                                "1": {
+                                    "name": "punctuation.definition.arguments.begin.latex"
+                                },
+                                "2": {
+                                    "name": "variable.parameter.function.latex"
+                                },
+                                "3": {
+                                    "name": "punctuation.definition.arguments.end.latex"
+                                }
+                            },
+                            "end": "^\\s*(?=\\\\end\\{(?:minted|lstlisting|pyglist)\\})",
+                            "contentName": "source.metapost",
+                            "patterns": [
+                                {
+                                    "include": "source.metapost"
                                 }
                             ]
                         },
@@ -2041,6 +2099,44 @@
                             ]
                         },
                         {
+                            "begin": "\\G(\\{)(?:__|[a-z\\s]*)(?i:metapost)",
+                            "end": "(?=\\\\end\\{(?:RobExt)?(?:CacheMeCode|PlaceholderPathFromCode\\*?|PlaceholderFromCode\\*?|SetPlaceholderCode\\*?)\\})",
+                            "beginCaptures": {
+                                "1": {
+                                    "name": "punctuation.definition.arguments.begin.latex"
+                                }
+                            },
+                            "patterns": [
+                                {
+                                    "begin": "\\G",
+                                    "end": "(\\})\\s*$",
+                                    "endCaptures": {
+                                        "1": {
+                                            "name": "punctuation.definition.arguments.end.latex"
+                                        }
+                                    },
+                                    "patterns": [
+                                        {
+                                            "include": "text.tex#braces"
+                                        },
+                                        {
+                                            "include": "$self"
+                                        }
+                                    ]
+                                },
+                                {
+                                    "begin": "^(\\s*)",
+                                    "end": "^\\s*(?=\\\\end\\{(?:RobExt)?(?:CacheMeCode|PlaceholderPathFromCode\\*?|PlaceholderFromCode\\*?|SetPlaceholderCode\\*?)\\})",
+                                    "contentName": "source.metapost",
+                                    "patterns": [
+                                        {
+                                            "include": "source.metapost"
+                                        }
+                                    ]
+                                }
+                            ]
+                        },
+                        {
                             "begin": "\\G(\\{)(?:__|[a-z\\s]*)(?i:py|python|sage)",
                             "end": "(?=\\\\end\\{(?:RobExt)?(?:CacheMeCode|PlaceholderPathFromCode\\*?|PlaceholderFromCode\\*?|SetPlaceholderCode\\*?)\\})",
                             "beginCaptures": {
@@ -2798,6 +2894,39 @@
                     ]
                 },
                 {
+                    "begin": "((\\\\)directmetapost)(\\[.*\\])?(\\{)",
+                    "beginCaptures": {
+                        "1": {
+                            "name": "support.function.verb.latex"
+                        },
+                        "2": {
+                            "name": "punctuation.definition.function.latex"
+                        },
+                        "3": {
+                            "patterns": [
+                                {
+                                    "include": "#optional-arg-bracket"
+                                }
+                            ]
+                        },
+                        "4": {
+                            "name": "punctuation.definition.arguments.begin.latex"
+                        }
+                    },
+                    "end": "\\}",
+                    "endCaptures": {
+                        "0": {
+                            "name": "punctuation.definition.arguments.end.latex"
+                        }
+                    },
+                    "contentName": "source.metapost",
+                    "patterns": [
+                        {
+                            "include": "source.metapost"
+                        }
+                    ]
+                },
+                {
                     "begin": "((\\\\)cacheMeCode)(?=\\[(?i:asy|asymptote)\\b|\\{)",
                     "end": "(?<=\\})",
                     "beginCaptures": {
@@ -3199,6 +3328,43 @@
                             "patterns": [
                                 {
                                     "include": "source.lua"
+                                }
+                            ]
+                        }
+                    ]
+                },
+                {
+                    "begin": "((\\\\)cacheMeCode)(?=\\[(?i:metapost)\\b|\\{)",
+                    "end": "(?<=\\})",
+                    "beginCaptures": {
+                        "1": {
+                            "name": "support.function.verb.latex"
+                        },
+                        "2": {
+                            "name": "punctuation.definition.function.latex"
+                        }
+                    },
+                    "patterns": [
+                        {
+                            "include": "text.tex.latex#multiline-optional-arg-no-highlight"
+                        },
+                        {
+                            "begin": "(?<=\\])(\\{)",
+                            "end": "\\}",
+                            "beginCaptures": {
+                                "0": {
+                                    "name": "punctuation.definition.arguments.begin.latex"
+                                }
+                            },
+                            "endCaptures": {
+                                "0": {
+                                    "name": "punctuation.definition.arguments.end.latex"
+                                }
+                            },
+                            "contentName": "source.metapost",
+                            "patterns": [
+                                {
+                                    "include": "source.metapost"
                                 }
                             ]
                         }
