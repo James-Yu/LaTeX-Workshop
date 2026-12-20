@@ -104,7 +104,7 @@ const bibtexPatternAlt = /^The top-level auxiliary file: .*$/m // #4197
  * @param rootFile The current root file.
  * @returns whether the current compilation is indeed a skipped one in latexmk.
  */
-function log(msg: string, rootFile?: string): boolean {
+function log(msg: string, rootFile = lw.root.file.path): boolean {
     let isLaTeXmkSkipped = false
     // Canonicalize line-endings
     msg = msg.replace(/(\r\n)|\r/g, '\n')

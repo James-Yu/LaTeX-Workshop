@@ -238,6 +238,25 @@ TEXIFY LOG
             }
         })
 
+        it('should match implicit and explicit roots when replaying external builds', () => {
+            const latex = sinon.spy(latexLogParser, 'showLog')
+            try {
+                const root = set.root('main.tex')
+                parser.clearLog()
+                parser.log('Output written on main.pdf (1 page, 123 bytes).')
+                parser.clearLog()
+                parser.log('Latexmk: All targets (main.pdf) are up-to-date', root)
+                assert.ok(latex.calledTwice)
+
+                set.root('other.tex')
+                parser.clearLog()
+                parser.log('Latexmk: All targets (other.pdf) are up-to-date')
+                assert.ok(latex.calledTwice)
+            } finally {
+                latex.restore()
+            }
+        })
+
         it('should return skipped `false` if latexmk is skipped, but is after some steps', () => {
             const log = "Latexmk: applying rule 'pdflatex'...\nLatexmk: All targets (test) are up-to-date"
 
