@@ -930,6 +930,8 @@ describe(path.basename(__filename).split('.')[0] + ':', () => {
         })
 
         it('keeps skipped state independent across pending Plans', async () => {
+            const clearLog = lw.parser.parse.clearLog as sinon.SinonStub
+            clearLog.resetHistory()
             const active = deferred<PlanResult>()
             const order: string[] = []
             installPlanRuns({A: active.promise, B: undefined!}, order)
@@ -938,6 +940,7 @@ describe(path.basename(__filename).split('.')[0] + ':', () => {
             await executor.run({recipeName: 'B', isAuto: false, isBibChanged: false})
             active.resolve(planResult(plans.find(plan => plan.name === 'A')!, {skipped: true}))
             await owner
+            assert.ok(clearLog.calledTwice)
             assert.ok((lw.viewer.refresh as sinon.SinonStub).calledOnce)
         })
     })

@@ -6,6 +6,7 @@ import type { bibtexParser } from 'latex-utensils'
 import { lw } from '../lw'
 import type { Worker } from './parser/unified'
 import { getEnvDefs, getMacroDefs } from './parser/unified-defs'
+import type { IParser } from './parser/parserutils'
 import { bibtexLogParser } from './parser/bibtexlog'
 import { biberLogParser } from './parser/biberlog'
 import { latexLogParser } from './parser/latexlog'
@@ -113,13 +114,13 @@ function log(msg: string, rootFile?: string): boolean {
 
     if (msg.match(bibtexPattern)) {
         bibtexLogParser.parse(msg.match(latexmkPattern) ? trimLaTeXmkBibTeX(msg) : msg, rootFile)
-        bibtexLogParser.showLog()
+        showLog(bibtexLogParser, rootFile)
     } else if (msg.match(biberPattern)) {
         biberLogParser.parse(msg.match(latexmkPattern) ? trimLaTeXmkBiber(msg) : msg, rootFile)
-        biberLogParser.showLog()
+        showLog(biberLogParser, rootFile)
     } else if (msg.match(bibtexPatternAlt)) {
         bibtexLogParser.parse(msg.match(latexmkPattern) ? trimLaTeXmkBibTeX(msg) : msg, rootFile)
-        bibtexLogParser.showLog()
+        showLog(bibtexLogParser, rootFile)
     }
 
     if (msg.match(latexRepeatPattern)) {
@@ -127,14 +128,14 @@ function log(msg: string, rootFile?: string): boolean {
     }
     if (msg.match(latexPattern) || msg.match(latexFatalPattern) || msg.match(latexIntErrPattern) || msg.match(latexXeNoOutputPattern)) {
         latexLogParser.parse(msg, rootFile)
-        latexLogParser.showLog()
-    } else if (latexmkSkipped(untrimmedMsg)) {
+        showLog(latexLogParser, rootFile)
+    } else if (latexmkSkipped(untrimmedMsg, rootFile)) {
         isLaTeXmkSkipped = true
     }
 
     if (msg.match(dvipdfmxPattern) || msg.match(dvipdfmxPatternAlt) || msg.match(dvipdfmxConfigOption)) {
         dvipdfmxLogParser.parse(msg, rootFile)
-        dvipdfmxLogParser.showLog()
+        showLog(dvipdfmxLogParser, rootFile)
     }
 
     return isLaTeXmkSkipped
@@ -180,18 +181,38 @@ function trimPattern(msg: string, beginPattern: RegExp, endPattern: RegExp): str
 }
 
 
-function latexmkSkipped(msg: string): boolean {
+// Each parser retains its last log, even when a later build did not use it.
+// A skipped build should replay only the logs shown in the preceding build.
+let currentLogs = new Map<IParser, string | undefined>()
+let previousLogs = new Map<IParser, string | undefined>()
+let skipped = false
+
+function showLog(logParser: IParser, rootFile?: string) {
+    currentLogs.set(logParser, rootFile)
+    logParser.showLog()
+}
+
+function latexmkSkipped(msg: string, rootFile?: string): boolean {
     if (msg.match(latexmkUpToDate) && !msg.match(latexmkPattern)) {
-        latexLogParser.showLog()
-        dvipdfmxLogParser.showLog()
-        bibtexLogParser.showLog()
-        biberLogParser.showLog()
+        for (const [logParser, root] of previousLogs) {
+            if (root === rootFile && !currentLogs.has(logParser)) {
+                showLog(logParser, rootFile)
+            }
+        }
+        skipped = true
         return true
     }
     return false
 }
 
 function clearLog() {
+    // Preserve the last build across a skip for another root, but only
+    // after all steps have had a chance to produce their own diagnostics.
+    if (!skipped || currentLogs.size > 0) {
+        previousLogs = currentLogs
+    }
+    currentLogs = new Map()
+    skipped = false
     // Clear all diagnostics messages
     biberLogParser.clearLog()
     bibtexLogParser.clearLog()
