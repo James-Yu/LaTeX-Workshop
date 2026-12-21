@@ -84,7 +84,8 @@ export type PdfSyncObject = {
 }
 
 export function parseSyncTex(pdfsyncBody: string): PdfSyncObject | undefined {
-  const unit = 65781.76
+  const baseUnit = 65781.76
+  let unit = baseUnit
   let numberPages = 0
   let currentPage: Page | undefined
   let currentElement: Block | Page | undefined
@@ -115,6 +116,7 @@ export function parseSyncTex(pdfsyncBody: string): PdfSyncObject | undefined {
   pdfsyncObject.version = lineArray[0].replace('SyncTeX Version:', '')
 
   const inputPattern = /Input:([0-9]+):(.+)/
+  const magnificationPattern = /^Magnification:([0-9]+)\r?$/
   const offsetPattern = /(X|Y) Offset:([0-9]+)/
   const openPagePattern = /\{([0-9]+)$/
   const closePagePattern = /\}([0-9]+)$/
@@ -136,13 +138,23 @@ export function parseSyncTex(pdfsyncBody: string): PdfSyncObject | undefined {
       continue
     }
 
+    //magnification
+    match = line.match(magnificationPattern)
+    if (match) {
+      const magnification = parseInt(match[1])
+      if (magnification > 0) {
+        unit = baseUnit * 1000 / magnification
+      }
+      continue
+    }
+
     //offset
     match = line.match(offsetPattern)
     if (match) {
       if (match[1].toLowerCase() === 'x') {
-        pdfsyncObject.offset.x = parseInt(match[2]) / unit
+        pdfsyncObject.offset.x = parseInt(match[2]) / baseUnit
       } else if (match[1].toLowerCase() === 'y') {
-        pdfsyncObject.offset.y = parseInt(match[2]) / unit
+        pdfsyncObject.offset.y = parseInt(match[2]) / baseUnit
       } else {
         // Never occur. match[1] is equal to 'X' or 'Y'.
         return undefined
