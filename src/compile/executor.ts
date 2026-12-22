@@ -2,6 +2,7 @@ import path from 'path'
 import * as vscode from 'vscode'
 import { lw } from '../lw'
 import { pickRootPath } from '../utils/quick-pick'
+import { magicPermissions } from './magic'
 import { Plan } from './plan'
 import { Recipe } from './recipe'
 import type { PlanResult } from './types'
@@ -225,6 +226,9 @@ export class Executor {
                 const pending = this.takePendingPlan()
                 if (!pending) {
                     return
+                }
+                if (!await magicPermissions.confirm(pending.plan) || pending.generation !== this.generation) {
+                    continue
                 }
                 if (!started) {
                     started = true

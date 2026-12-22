@@ -156,6 +156,16 @@ export class Step {
         return {...process.env, ...this.env, max_print_line: MAX_PRINT_LINE}
     }
 
+    // Explicit magic options are a single shell fragment. Show the user
+    // exactly the command that will be passed to spawn.
+    get shellCommand(): string | undefined {
+        const isMagic = this.name.startsWith(TEX_MAGIC_PROGRAM_NAME) || this.name.startsWith(BIB_MAGIC_PROGRAM_NAME)
+        if (this.isExternal || !isMagic || this.name.endsWith(MAGIC_PROGRAM_ARGS_SUFFIX) || !this.args) {
+            return undefined
+        }
+        return `${this.command} ${this.args[0]}`
+    }
+
     /**
      * Resolves the command, arguments, and spawn options for this Step.
      * Magic-comment options use a flattened shell command; otherwise BibTeX
@@ -167,24 +177,18 @@ export class Step {
         options: SpawnOptions
     } {
         const args = this.args ?? []
-        const isMagic = !this.isExternal && (
-            this.name.startsWith(TEX_MAGIC_PROGRAM_NAME) ||
-            this.name.startsWith(BIB_MAGIC_PROGRAM_NAME)
-        )
-        // All optional arguments are given as a unique string (% !TeX options)
-        // if any, so we use {shell: true}
-        const hasMagicOptions = isMagic && this.args !== undefined && !this.name.endsWith(MAGIC_PROGRAM_ARGS_SUFFIX)
+        const shellCommand = this.shellCommand
 
-        if (this.command === 'bibtex' && args.length > 0 && !hasMagicOptions) {
+        if (this.command === 'bibtex' && args.length > 0 && shellCommand === undefined) {
             args[args.length - 1] = this.normalizeBibtexArgument(args[args.length - 1])
         }
 
-        const options: SpawnOptions = {cwd: this.cwd, shell: hasMagicOptions}
+        const options: SpawnOptions = {cwd: this.cwd, shell: shellCommand !== undefined}
         if (!this.isExternal) {
             options.env = env
         }
-        if (hasMagicOptions) {
-            return {command: `${this.command} ${args[0]}`, args: [], options}
+        if (shellCommand !== undefined) {
+            return {command: shellCommand, args: [], options}
         }
         return {command: this.command, args, options}
     }
