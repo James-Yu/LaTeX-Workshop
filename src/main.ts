@@ -19,6 +19,7 @@ lw.root = root
 import { parser } from './parse'
 void parser.parse.reset()
 lw.parser = parser
+import { magicPermissions } from './compile/magic'
 import { compile } from './compile'
 lw.compile = compile
 import { preview, server, viewer } from './preview'
@@ -60,6 +61,7 @@ export function activate(extensionContext: vscode.ExtensionContext) {
 
     lw.onDispose(undefined, extensionContext.subscriptions)
 
+    magicPermissions.state = extensionContext.workspaceState
     registerLatexWorkshopCommands(extensionContext)
 
     extensionContext.subscriptions.push(vscode.workspace.onDidChangeConfiguration((ev) => {
@@ -175,6 +177,7 @@ function registerLatexWorkshopCommands(extensionContext: vscode.ExtensionContext
         vscode.commands.registerCommand('latex-workshop.tab', () => lw.commands.view('tab')),
         vscode.commands.registerCommand('latex-workshop.viewInBrowser', () => lw.commands.view('browser')),
         vscode.commands.registerCommand('latex-workshop.viewExternal', () => lw.commands.view('external')),
+        vscode.commands.registerCommand('latex-workshop.resetMagicPermissions', () => magicPermissions.reset()),
         vscode.commands.registerCommand('latex-workshop.kill', () => lw.commands.kill()),
         vscode.commands.registerCommand('latex-workshop.synctex', () => lw.commands.synctex()),
         vscode.commands.registerCommand('latex-workshop.texdoc', (packageName: string | undefined) => lw.commands.texdoc(packageName)),
