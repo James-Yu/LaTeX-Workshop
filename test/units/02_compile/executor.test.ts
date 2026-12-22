@@ -2,7 +2,7 @@ import path from 'path'
 import * as sinon from 'sinon'
 import * as vscode from 'vscode'
 import { BIB_MAGIC_PROGRAM_NAME, MAGIC_PROGRAM_ARGS_SUFFIX, TEX_MAGIC_PROGRAM_NAME } from '../../../src/compile/constants'
-import { MagicPermissions } from '../../../src/compile/magic'
+import { magicPermissions } from '../../../src/compile/magic'
 import { Executor } from '../../../src/compile/executor'
 import { Plan } from '../../../src/compile/plan'
 import { Recipe } from '../../../src/compile/recipe'
@@ -193,24 +193,16 @@ describe(path.basename(__filename).split('.')[0] + ':', () => {
         const bib = {name: BIB_MAGIC_PROGRAM_NAME, command: 'bibtex', args: ['main']}
         const request = {isAuto: false, isBibChanged: false}
         let prompt: sinon.SinonStub
-        let permissions: MagicPermissions
 
         beforeEach(() => {
-            const data = new Map<string, unknown>()
-            permissions = new MagicPermissions({
-                keys: () => [...data.keys()],
-                get: <T>(key: string) => data.get(key) as T,
-                update: (key, value) => {
-                    data.set(key, value)
-                    return Promise.resolve()
-                }
-            })
-            executor = new Executor(permissions)
             prompt = sinon.stub(vscode.window, 'showWarningMessage')
             createRecipe.resolves({name: 'Magic', rootFile, cwd: get.path(), tools: [tex, bib, tex, tex], isExternal: false})
         })
 
-        afterEach(() => prompt.restore())
+        afterEach(() => {
+            prompt.restore()
+            magicPermissions.reset()
+        })
 
         it('shows resolved commands once per plan and asks again after Allow Once', async () => {
             prompt.resolves('Allow Once')
@@ -249,31 +241,32 @@ describe(path.basename(__filename).split('.')[0] + ':', () => {
         })
 
         it('remembers only the approved file, working directory and commands until reset', async () => {
-            prompt.resolves('Always Allow for This File')
+            prompt.resolves('Allow for This Session')
             const plan = createPlan('Magic', {tools: [tex, bib]})
-            assert.ok(await permissions.confirm(plan))
+            await executor.run(request)
             prompt.resolves(undefined)
-            assert.ok(await permissions.confirm(createPlan('Magic', {tools: [tex, bib]})))
+            await new Executor().run(request)
+            assert.ok((plans[1].run as sinon.SinonStub).calledOnce)
             assert.ok(prompt.calledOnce)
-            assert.ok(!await permissions.confirm(createPlan('Magic', {cwd: get.path('sub'), tools: [tex, bib]})))
-            assert.ok(!await permissions.confirm(createPlan('Magic', {rootFile: subfile, tools: [tex, bib]})))
-            assert.ok(!await permissions.confirm(createPlan('Magic', {tools: [tex, {...bib, args: ['other']}]})))
-            assert.ok(!await permissions.confirm(createPlan('Magic', {tools: [{...tex, command: 'xelatex'}, bib]})))
-            await permissions.reset()
-            assert.ok(!await permissions.confirm(plan))
+            assert.ok(!await magicPermissions.confirm(createPlan('Magic', {cwd: get.path('sub'), tools: [tex, bib]})))
+            assert.ok(!await magicPermissions.confirm(createPlan('Magic', {rootFile: subfile, tools: [tex, bib]})))
+            assert.ok(!await magicPermissions.confirm(createPlan('Magic', {tools: [tex, {...bib, args: ['other']}]})))
+            assert.ok(!await magicPermissions.confirm(createPlan('Magic', {tools: [{...tex, command: 'xelatex'}, bib]})))
+            magicPermissions.reset()
+            assert.ok(!await magicPermissions.confirm(plan))
         })
 
         it('asks for BIB options even when TeX uses default arguments', async () => {
             const defaultTex = {...tex, name: tex.name + MAGIC_PROGRAM_ARGS_SUFFIX}
             prompt.resolves('Allow Once')
-            assert.ok(await permissions.confirm(createPlan('Magic', {tools: [defaultTex, bib]})))
+            assert.ok(await magicPermissions.confirm(createPlan('Magic', {tools: [defaultTex, bib]})))
             assert.ok(prompt.calledOnce)
         })
 
         it('skips ordinary tools, external tools and default magic arguments', async () => {
-            assert.ok(await permissions.confirm(createPlan()))
-            assert.ok(await permissions.confirm(createPlan('External', {isExternal: true, tools: [tex]})))
-            assert.ok(await permissions.confirm(createPlan('Default', {tools: [{...tex, name: tex.name + MAGIC_PROGRAM_ARGS_SUFFIX}]})))
+            assert.ok(await magicPermissions.confirm(createPlan()))
+            assert.ok(await magicPermissions.confirm(createPlan('External', {isExternal: true, tools: [tex]})))
+            assert.ok(await magicPermissions.confirm(createPlan('Default', {tools: [{...tex, name: tex.name + MAGIC_PROGRAM_ARGS_SUFFIX}]})))
             assert.ok(prompt.notCalled)
         })
     })
