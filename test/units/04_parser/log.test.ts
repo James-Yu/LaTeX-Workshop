@@ -175,6 +175,88 @@ TEXIFY LOG
             assert.ok(parser.log(log, 'main.tex'))
         })
 
+        it('should not restore older BibTeX errors after a LaTeX-only build (#5050)', () => {
+            const bibtex = sinon.spy(bibtexLogParser, 'showLog')
+            const latex = sinon.spy(latexLogParser, 'showLog')
+            try {
+                parser.clearLog()
+                parser.log('This is BibTeX, Version 0.99d\nI found no \\citation commands---while reading file main.aux', 'main.tex')
+                assert.ok(bibtex.calledOnce)
+
+                parser.clearLog()
+                parser.log('Output written on main.pdf (1 page, 123 bytes).', 'main.tex')
+                assert.ok(latex.calledOnce)
+
+                for (let i = 0; i < 2; i++) {
+                    parser.clearLog()
+                    latex.resetHistory()
+                    assert.ok(parser.log('Latexmk: All targets (main.pdf) are up-to-date', 'main.tex'))
+                    assert.ok(latex.calledOnce)
+                    assert.ok(bibtex.calledOnce)
+                }
+            } finally {
+                bibtex.restore()
+                latex.restore()
+            }
+        })
+
+        it('should replay the latest recipe steps only for the matching root', () => {
+            const bibtex = sinon.spy(bibtexLogParser, 'showLog')
+            try {
+                parser.clearLog()
+                parser.log('This is BibTeX, Version 0.99d', 'main.tex')
+                parser.log('Output written on main.pdf (1 page, 123 bytes).', 'main.tex')
+                bibtex.resetHistory()
+                parser.clearLog()
+                parser.log('Latexmk: All targets (main.pdf) are up-to-date', 'main.tex')
+                assert.ok(bibtex.calledOnce)
+                parser.clearLog()
+                parser.log('Latexmk: All targets (other.pdf) are up-to-date', 'other.tex')
+                assert.ok(bibtex.calledOnce)
+                parser.clearLog()
+                parser.log('Latexmk: All targets (main.pdf) are up-to-date', 'main.tex')
+                assert.ok(bibtex.calledTwice)
+            } finally {
+                bibtex.restore()
+            }
+        })
+
+        it('should not carry logs through a skip followed by an actual build for another root', () => {
+            const dvipdfmx = sinon.spy(dvipdfmxLogParser, 'showLog')
+            try {
+                parser.clearLog()
+                parser.log('main.dvi -> main.pdf', 'main.tex')
+                assert.ok(dvipdfmx.calledOnce)
+                parser.clearLog()
+                parser.log('Latexmk: All targets (other.pdf) are up-to-date', 'other.tex')
+                parser.log('Output written on other.pdf (1 page, 123 bytes).', 'other.tex')
+                parser.clearLog()
+                parser.log('Latexmk: All targets (main.pdf) are up-to-date', 'main.tex')
+                assert.ok(dvipdfmx.calledOnce)
+            } finally {
+                dvipdfmx.restore()
+            }
+        })
+
+        it('should match implicit and explicit roots when replaying external builds', () => {
+            const latex = sinon.spy(latexLogParser, 'showLog')
+            try {
+                const root = set.root('main.tex')
+                parser.clearLog()
+                parser.log('Output written on main.pdf (1 page, 123 bytes).')
+                parser.clearLog()
+                parser.log('Latexmk: All targets (main.pdf) are up-to-date', root)
+                assert.ok(latex.calledTwice)
+
+                set.root('other.tex')
+                parser.clearLog()
+                parser.log('Latexmk: All targets (other.pdf) are up-to-date')
+                assert.ok(latex.calledTwice)
+            } finally {
+                latex.restore()
+            }
+        })
+
         it('should return skipped `false` if latexmk is skipped, but is after some steps', () => {
             const log = "Latexmk: applying rule 'pdflatex'...\nLatexmk: All targets (test) are up-to-date"
 

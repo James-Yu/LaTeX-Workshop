@@ -235,9 +235,10 @@ export class Executor {
                     // Stop watching the PDF file to avoid reloading the PDF viewer twice.
                     // The builder will be responsible for refreshing the viewer.
                     this._compiledPDFWriting++
-                    lw.parser.parse.clearLog()
                 }
 
+                // Diagnostics belong to a single Plan, even when several share one drain.
+                lw.parser.parse.clearLog()
                 this._activePlan = pending.plan
                 await this.prepareExecution(pending.plan)
                 const result = await pending.plan.run()
