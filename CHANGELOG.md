@@ -1,5 +1,25 @@
 # Change Log
 
+## [10.21.0] - 2026-12-24
+
+### Added
+- Ask for confirmation before running unrecognized shell commands specified by TeX or BIB magic options.
+  - Allow commands once or for the current session. Recognized programs with common options run without prompting.
+- Add syntax highlighting for embedded MetaPost code in LaTeX and DocTeX files.
+
+### Fixed
+- (#4996) Automatically build the known root file when the PDF viewer or another webview has focus.
+- (#5032) Fix a PDF worker leak when refreshing the internal PDF viewer.
+- (#5034) Fall back to `synctex.js` when forward SyncTeX exits successfully but returns no result.
+- (#5041, #5042) Fix completion for macros defined with `\RenewDocumentCommand`.
+- (#5044) Respect high contrast themes in the PDF viewer and math hover previews.
+- (#5045) Fix "Go to Definition" for custom macros with arguments.
+- (#5048) Fix the settings link in the description of `latex.watch.files.ignore`.
+- (#5049) Fix PDF outline toggles after repeated viewer refreshes.
+- (#5051) Prevent stale BibTeX diagnostics from reappearing when `latexmk` skips a build.
+- (#5052) Honor the `Magnification` header when calculating positions in `synctex.js`.
+- Fix syntax highlighting for `\RenewDocumentCommand`, `\RenewDocumentEnvironment` and `\endinput`.
+
 ## [10.20.1] - 2026-11-26
 
 ### Fixed
