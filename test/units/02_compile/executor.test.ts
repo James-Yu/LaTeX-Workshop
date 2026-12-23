@@ -190,7 +190,7 @@ describe(path.basename(__filename).split('.')[0] + ':', () => {
 
     describe('Magic comment permissions', () => {
         const tex = {name: TEX_MAGIC_PROGRAM_NAME, command: 'pdflatex', args: ['-jobname="my paper" %DOCFILE%']}
-        const bib = {name: BIB_MAGIC_PROGRAM_NAME, command: 'bibtex', args: ['main']}
+        const bib = {name: BIB_MAGIC_PROGRAM_NAME, command: 'bibtex', args: ['--unknown main']}
         const request = {isAuto: false, isBibChanged: false}
         let prompt: sinon.SinonStub
 
@@ -204,6 +204,46 @@ describe(path.basename(__filename).split('.')[0] + ':', () => {
             magicPermissions.reset()
         })
 
+        it('runs ordinary TeX and bibliography options without prompting', async () => {
+            const tools = [
+                {...tex, command: 'latexmk', args: ['-lualatex -synctex=1 -interaction=nonstopmode -file-line-error "%DOC%"']},
+                {...tex, args: ['--max-print-line=10000  -halt-on-error\t-synctex=-1 "My Papers/论文.tex"']},
+                {...tex, command: 'xelatex', args: ['-interaction=batchmode -no-shell-escape main.tex']},
+                {...bib, args: ['%DOCFILE%']},
+                {...bib, command: 'biber', args: ['--validate-datamodel main']}
+            ]
+            createRecipe.resolves({name: 'Magic', rootFile, cwd: get.path(), tools, isExternal: false})
+            await executor.run(request)
+            assert.ok(prompt.notCalled)
+            assert.ok((plans[0].run as sinon.SinonStub).calledOnce)
+        })
+
+        it('requires confirmation for unknown programs, options and unsupported syntax', async () => {
+            prompt.resolves(undefined)
+            for (const options of [
+                '-shell-escape main', '--shell-escape main', '-unknown main', '-synctex=1; main',
+                '-interaction=unknown main', 'main > output', 'main && other', '"$HOME/main.tex"',
+                '"main%PATH%"', '"main.tex', 'main"file"', 'main\nother', 'main other', '"-unknown"'
+            ]) {
+                const plan = createPlan('Magic', {tools: [{...tex, args: [options]}]})
+                assert.strictEqual(await magicPermissions.confirm(plan), false, options)
+            }
+            const custom = {...tex, command: 'custom', args: ['-synctex=1 main']}
+            assert.ok(!await magicPermissions.confirm(createPlan('Magic', {tools: [custom]})))
+        })
+
+        it('checks expanded paths and shows only commands requiring confirmation', async () => {
+            const plan = createPlan('Magic', {
+                rootFile: get.path('paper&notes.tex'),
+                tools: [{...tex, args: ['-synctex=1 "%DOCFILE%"']}, {...bib, args: ['main']}]
+            })
+            prompt.resolves(undefined)
+            assert.ok(!await magicPermissions.confirm(plan))
+            const {detail} = prompt.firstCall.args[1] as vscode.MessageOptions
+            assert.ok(detail?.includes('pdflatex -synctex=1 "paper&notes"'))
+            assert.ok(!detail?.includes('bibtex'))
+        })
+
         it('shows resolved commands once per plan and asks again after Allow Once', async () => {
             prompt.resolves('Allow Once')
             await executor.run(request)
@@ -213,7 +253,7 @@ describe(path.basename(__filename).split('.')[0] + ':', () => {
             assert.ok(modal)
             assert.ok(detail.includes('pdflatex -jobname="my paper" main'))
             assert.strictEqual(detail.split('pdflatex').length, 2)
-            assert.ok(detail.includes('bibtex main'))
+            assert.ok(detail.includes('bibtex --unknown main'))
             assert.ok((plans[0].run as sinon.SinonStub).calledOnce)
             await executor.run(request)
             assert.ok(prompt.calledTwice)
