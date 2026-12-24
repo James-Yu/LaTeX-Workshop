@@ -463,6 +463,20 @@ Test message`
             assert.strictEqual(warning?.type, 'warning')
         })
 
+        it('should report no pages of output with its message', () => {
+            const log = 'No pages of output.\nTranscript written on main.log.'
+            const error = latexLogParser.parse(log, get.path('main.tex'))?.[0]
+            assert.strictEqual(error?.type, 'error')
+            assert.strictEqual(error?.text, log)
+        })
+
+        it('should not throw if the log ends with no pages of output', () => {
+            const log = 'No pages of output.'
+            const errors = latexLogParser.parse(log, get.path('main.tex'))
+            assert.strictEqual(errors.length, 1)
+            assert.strictEqual(errors[0].text, log)
+        })
+
         it('should ignore empty bibliography env warning', () => {
             const log = 'Empty `thebibliography\' environment'
             const warnings = latexLogParser.parse(log, get.path('main.tex'))
