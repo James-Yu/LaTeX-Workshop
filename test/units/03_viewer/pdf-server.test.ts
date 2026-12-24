@@ -50,6 +50,47 @@ describe(path.basename(__filename).split('.')[0] + ':', () => {
                 }
             }
         })
+
+        it('should accept the exact loopback origin', async () => {
+            const serverPath = `ws://127.0.0.1:${lw.server.getPort()}`
+            const exactWebsocket = new ws.WebSocket(serverPath, {
+                origin: `http://127.0.0.1:${lw.server.getPort()}`
+            })
+
+            await new Promise<void>((resolve, reject) => {
+                exactWebsocket.once('open', () => {
+                    exactWebsocket.close()
+                    resolve()
+                })
+                exactWebsocket.once('error', reject)
+            })
+        })
+
+        it('should reject invalid loopback websocket origins', async () => {
+            const serverPath = `ws://127.0.0.1:${lw.server.getPort()}`
+            const invalidOrigins = [
+                'https://127.0.0.1:' + lw.server.getPort(),
+                'http://127.0.0.1:' + (lw.server.getPort() + 1),
+                'http://127.0.0.1.attacker.example'
+            ]
+
+            for (const origin of invalidOrigins) {
+                const maliciousWebsocket = new ws.WebSocket(serverPath, {origin})
+                const statusCode = await new Promise<number>((resolve, reject) => {
+                    maliciousWebsocket.once('unexpected-response', (_request, response) => {
+                        response.resume()
+                        resolve(response.statusCode ?? 0)
+                    })
+                    maliciousWebsocket.once('open', () => {
+                        maliciousWebsocket.close()
+                        reject(new Error(`Unexpectedly accepted Origin ${origin}`))
+                    })
+                    maliciousWebsocket.once('error', reject)
+                })
+
+                assert.strictEqual(statusCode, 400, origin)
+            }
+        })
     })
 
     describe('lw.server->initialize', () => {
@@ -113,6 +154,30 @@ describe(path.basename(__filename).split('.')[0] + ':', () => {
             const url = await lw.server.getUrl()
             const res = await fetch(url.url + '/non-existent-file.html')
             assert.ok(res.status === 404 || res.status === 500)
+        })
+
+        it('should accept the exact loopback origin', async () => {
+            const url = await lw.server.getUrl()
+            const res = await fetch(url.url + '/latexworkshop.css', {
+                headers: {origin: `http://127.0.0.1:${lw.server.getPort()}`}
+            })
+
+            assert.strictEqual(res.status, 200)
+        })
+
+        it('should reject invalid loopback origins', async () => {
+            const url = await lw.server.getUrl()
+            const invalidOrigins = [
+                'https://127.0.0.1:' + lw.server.getPort(),
+                'http://127.0.0.1:' + (lw.server.getPort() + 1),
+                'http://127.0.0.1.attacker.example'
+            ]
+
+            for (const origin of invalidOrigins) {
+                const res = await fetch(url.url + '/latexworkshop.css', {headers: {origin}})
+
+                assert.strictEqual(res.status, 403, origin)
+            }
         })
 
         it('should retrieve and return PDF content', async () => {

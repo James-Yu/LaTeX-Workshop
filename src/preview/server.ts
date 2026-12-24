@@ -29,21 +29,20 @@ class WsServer extends ws.Server {
     // - https://github.com/websockets/ws/blob/master/doc/ws.md#servershouldhandlerequest
     //
     shouldHandle(req: http.IncomingMessage): boolean {
+        if (!this.validOrigin.includes('127.0.0.1')) {
+            return true
+        }
         const reqOrigin = req.headers['origin']
-        if (!this.validOrigin.includes('127.0.0.1') || reqOrigin?.includes('127.0.0.1')) {
+        if (
+            reqOrigin === undefined ||
+            isLoopbackOrigin(reqOrigin) ||
+            reqOrigin === getConfiguredExternalOrigin()
+        ) {
             return true
         }
-        if (reqOrigin !== undefined && reqOrigin !== this.validOrigin) {
-            // Allow requests from the user-configured external URL prefix (reverse proxy origin).
-            if (reqOrigin === getConfiguredExternalOrigin()) {
-                return true
-            }
-            logger.log(`Origin in WebSocket upgrade request is invalid: ${JSON.stringify(req.headers)}`)
-            logger.log(`Valid origin: ${this.validOrigin}`)
-            return false
-        } else {
-            return true
-        }
+        logger.log(`Origin in WebSocket upgrade request is invalid: ${JSON.stringify(req.headers)}`)
+        logger.log(`Valid origin: ${this.validOrigin}`)
+        return false
     }
 
 }
@@ -154,6 +153,15 @@ function getValidOrigin(): string {
     }
 }
 
+function isLoopbackOrigin(origin: string): boolean {
+    try {
+        const u = new URL(origin)
+        return u.protocol === 'http:' && u.hostname === '127.0.0.1' && u.port === String(getPort())
+    } catch {
+        return false
+    }
+}
+
 function initialize(hostname?: string): http.Server {
     if (hostname) { // We must have created one.
         state.httpServer.close()
@@ -210,23 +218,23 @@ function initializeWsServer(httpServer: http.Server, validOrigin: string) {
 //
 function checkHttpOrigin(req: http.IncomingMessage, response: http.ServerResponse): boolean {
     const validOrigin = getValidOrigin()
-    if (!validOrigin.includes('127.0.0.1') || req.headers['origin']?.includes('127.0.0.1')) {
+    if (!validOrigin.includes('127.0.0.1')) {
         return true
     }
     const reqOrigin = req.headers['origin']
-    if (reqOrigin !== undefined && !reqOrigin.startsWith('vscode-webview:') && reqOrigin !== validOrigin) {
-        // Allow requests from the user-configured external URL prefix (reverse proxy origin).
-        if (reqOrigin === getConfiguredExternalOrigin()) {
-            return true
-        }
-        logger.log(`Origin in http request is invalid: ${JSON.stringify(req.headers)}`)
-        logger.log(`Valid origin: ${validOrigin}`)
-        response.writeHead(403)
-        response.end()
-        return false
-    } else {
+    if (
+        reqOrigin === undefined ||
+        reqOrigin.startsWith('vscode-webview:') ||
+        isLoopbackOrigin(reqOrigin) ||
+        reqOrigin === getConfiguredExternalOrigin()
+    ) {
         return true
     }
+    logger.log(`Origin in http request is invalid: ${JSON.stringify(req.headers)}`)
+    logger.log(`Valid origin: ${validOrigin}`)
+    response.writeHead(403)
+    response.end()
+    return false
 }
 
 function sendOkResponse(response: http.ServerResponse, content: Buffer, contentType: string, cors: boolean = true) {
