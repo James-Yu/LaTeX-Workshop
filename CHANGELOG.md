@@ -1,5 +1,10 @@
 # Change Log
 
+## [10.21.1] - 2026-12-24
+
+### Fixed
+- Validate internal PDF viewer request origins exactly to reject spoofed `127.0.0.1` hostnames.
+
 ## [10.21.0] - 2026-12-24
 
 ### Added
