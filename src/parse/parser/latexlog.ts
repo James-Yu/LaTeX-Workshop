@@ -163,7 +163,7 @@ function parseLine(line: string, state: ParserState) {
             type: 'error',
             file: filename,
             line: 1,
-            text: result[1]
+            text: result[0]
         }
         state.searchEmptyLine = true
         state.insideError = true
