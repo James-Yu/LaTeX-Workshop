@@ -241,6 +241,26 @@ function getFieldString(entry: BibtexEntry, fieldName: string, config: BibtexFor
 }
 
 /**
+ * Whether the text has a `"` outside of braces. It ends a value in quotation marks, even after a backslash.
+ */
+function hasUnbracedQuote(content: string): boolean {
+    let depth = 0
+    for (const char of content) {
+        if (char === '{') {
+            depth++
+        } else if (char === '}') {
+            depth--
+            if (depth < 0) {
+                return false // an unmatched brace cannot be inside curly braces
+            }
+        } else if (char === '"' && depth === 0) {
+            return true
+        }
+    }
+    return false
+}
+
+/**
  * Convert a bibtexParser.FieldValue to a string
  * @param field the bibtexParser.FieldValue to parse
  * @param prefix what to add to every but the first line of a multiline field.
@@ -258,7 +278,9 @@ function fieldToString(field: bibtexParser.FieldValue, prefix: string, config: B
                 for (let i = 1; i < lines.length; i++) {
                     lines[i] = prefix + lines[i].trimStart()
                 }
-                return left + lines.join('\n') + right
+                // Not needed below, where the result is only used for sorting
+                const keepBraces = left === '"' && hasUnbracedQuote(field.content)
+                return (keepBraces ? '{' : left) + lines.join('\n') + (keepBraces ? '}' : right)
             } else {
                 return left + field.content + right
             }

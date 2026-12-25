@@ -277,6 +277,23 @@ describe(path.basename(__filename).split('.')[0] + ':', () => {
             assert.ok(result.includes('"Hello"'))
         })
 
+        it('should keep curly braces around a value with an unbraced quotation mark', () => {
+            set.config('bibtex-format.surround', 'Quotation marks')
+            const entry = makeEntry('@article{mykey,\n  author = {G\\"odel},\n  title = {On {"}G{\\"o}del{"}},\n  note = {The "real" cost}\n}\n')
+            const result = bibtexFormat(entry, defaultConfig())
+            assert.ok(result.includes('author = {G\\"odel}'), result)
+            assert.ok(result.includes('title = "On {"}G{\\"o}del{"}"'), result)
+            assert.ok(result.includes('note = {The "real" cost}'), result)
+            assert.deepStrictEqual(makeEntry(result).content.map(field => field.value.content), entry.content.map(field => field.value.content))
+        })
+
+        it('should keep quotation marks around a value with an unmatched closing brace', () => {
+            set.config('bibtex-format.surround', 'Quotation marks')
+            const entry = makeEntry('@article{mykey,\n  title = "On $[0,1\\})$ by G{\\"o}del"\n}\n')
+            const result = bibtexFormat(entry, defaultConfig())
+            assert.ok(result.includes('title = "On $[0,1\\})$ by G{\\"o}del"'), result)
+        })
+
         it('should align = signs when alignOnEqual is true', () => {
             set.config('bibtex-format.align-equal.enabled', true)
             const entry = makeEntry('@article{mykey,\n  title = {Hello},\n  author = {World}\n}\n')
@@ -329,6 +346,12 @@ describe(path.basename(__filename).split('.')[0] + ':', () => {
             assert.strictEqual(sorted[0].internalKey, 'art1')
             assert.strictEqual(sorted[1].internalKey, 'lamport1994latex')
             assert.strictEqual(sorted[2].internalKey, 'MR1241645')
+        })
+
+        it('should sort by a field regardless of the quotation marks in it', () => {
+            const es = parseEntries('@article{zuse, author = {Zuse}}\n@article{godel, author = {G\\"odel}}\n@article{aaron, author = {Aaron}}\n')
+            const config = makeSortConfig({ sort: ['author'], left: '"', right: '"' })
+            assert.deepStrictEqual(es.sort(bibtexSort(new Set(), config)).map(entry => entry.internalKey), ['aaron', 'godel', 'zuse'])
         })
 
         it('should sort by year ascending', () => {
