@@ -148,22 +148,24 @@ function searchLevelUp(pos: vscode.Position, doc: vscode.TextDocument): MatchSec
  * Stop at \appendix or \end{document}
  *
  * @param levels the list of sectioning macros
+ * @param begin the position of the macro that starts the section
  * @param pos the current position in the document
  * @param doc the text document
  */
-function searchLevelDown(remainlevels: string[], pos: vscode.Position, doc: vscode.TextDocument): vscode.Position {
+function searchLevelDown(remainlevels: string[], begin: vscode.Position, pos: vscode.Position, doc: vscode.TextDocument): vscode.Position {
     const range = new vscode.Range(pos, new vscode.Position(doc.lineCount, 0))
     const content = stripCommentsAndVerbatim(doc.getText(range)).split('\n')
-    const pattern = '\\\\(?:(' + remainlevels.join('|') + ')\\*?(?:\\[.+?\\])?\\{.*?\\})|appendix|\\\\end{document}'
+    const pattern = '\\\\(?:(' + remainlevels.join('|') + ')\\*?(?:\\[.+?\\])?\\{.*?\\}|appendix(?![a-zA-Z])|end{document})'
     const regex = new RegExp(pattern)
-    for (let i = 0; i < content.length; i += 1) {
+    // The cursor can be in front of the macro that starts the section
+    for (let i = pos.line === begin.line ? 1 : 0; i < content.length; i += 1) {
         const res = content[i].match(regex)
         if (res) {
-            return new vscode.Position(i + pos.line - 1, Math.max(content[i-1].length - 1, 0))
+            return doc.lineAt(i + pos.line - 1).range.end
         }
     }
     // Return the end of file position
-    return new vscode.Position(doc.lineCount - 1, doc.lineAt(doc.lineCount - 1).text.length - 1)
+    return doc.lineAt(doc.lineCount - 1).range.end
 }
 
 function selectSection() {
@@ -179,6 +181,6 @@ function selectSection() {
         return
     }
     const levelIndex = levels.indexOf(beginLevel.level)
-    const endPosition = searchLevelDown(levels.slice(0, levelIndex + 1), editor.selection.end, editor.document)
+    const endPosition = searchLevelDown(levels.slice(0, levelIndex + 1), beginLevel.pos, editor.selection.end, editor.document)
     editor.selection = new vscode.Selection(beginLevel.pos, endPosition)
 }
