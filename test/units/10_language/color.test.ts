@@ -19,6 +19,13 @@ describe(path.basename(__filename).split('.')[0] + ':', () => {
     }
 
     describe('lw.language->docColor', () => {
+        it('should accept color names that are not a single word', () => {
+            const colors = getColors('\\definecolor{my-blue}{RGB}{6,34,81}\n\\definecolor{deep sea}{HTML}{062251}')
+
+            assert.strictEqual(colors.length, 2)
+            assert.strictEqual(getLabel('\\definecolor{my-blue}{RGB}{0,0,0}', colors[0].color), '6,34,81')
+        })
+
         it('should scale RGB components from 0-255', () => {
             const colors = getColors('\\definecolor{blue}{RGB}{6,34,81}')
 

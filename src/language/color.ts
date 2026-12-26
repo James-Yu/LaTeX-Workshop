@@ -54,7 +54,7 @@ export class DocColorProvider implements vscode.DocumentColorProvider {
     provideDocumentColors(document: vscode.TextDocument): vscode.ProviderResult<vscode.ColorInformation[]> {
         const colors: vscode.ColorInformation[] = []
         const text = document.getText()
-        const defineColorRegex = /(\\definecolor\{\w+\}\{(\w+)\}\{)([^}]+)/g
+        const defineColorRegex = /(\\definecolor\{[^{}]+\}\{(\w+)\}\{)([^}]+)/g
         let match: RegExpExecArray | null
 
         while ((match = defineColorRegex.exec(text))) {
@@ -101,7 +101,7 @@ export class DocColorProvider implements vscode.DocumentColorProvider {
         const line = context.document.lineAt(context.range.start.line).text
         let label: string
 
-        const regex = /\\definecolor\{\w+\}\{([a-zA-Z]+)\}/g
+        const regex = /\\definecolor\{[^{}]+\}\{([a-zA-Z]+)\}/g
         const match = regex.exec(line)
         if (match === null) {
             return
