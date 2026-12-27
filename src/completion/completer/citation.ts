@@ -4,7 +4,7 @@ import { lw } from '../../lw'
 import type { CitationField, CitationItem, CompletionArgs, CompletionItem, CompletionProvider } from '../../types'
 import type { FileCache } from '../../types'
 
-import { trimMultiLineString } from '../../utils/utils'
+import { stripComments, trimMultiLineString } from '../../utils/utils'
 import { computeFilteringRange } from './completerutils'
 import { rankCitations } from './utils/citationrank'
 
@@ -387,15 +387,16 @@ function removeEntriesInFile(file: string) {
 
 /**
  * Updates the Manager cache for bibitems with Cache.
- * Cache `contentTrimmed` is parsed with regular expressions,
+ * Cache `content` without comments is parsed with regular expressions,
  * and the result is used to update the cache bibitem element.
  */
 function parse(cache: FileCache) {
-    cache.elements.bibitem = parseContent(cache.filePath, cache.contentTrimmed)
+    cache.elements.bibitem = parseContent(cache.filePath, stripComments(cache.content))
 }
 
 function parseContent(file: string, content: string): CitationItem[] {
-    const itemReg = /\\bibitem\s*(?=[[{])/g
+    // `stripComments` keeps `%` before two hex digits, e.g., `%2024`, so skip lines starting with `%`
+    const itemReg = /\\bibitem(?<!^\s*%.*)\s*(?=[[{])/gm
     const items: CitationItem[] = []
     while (true) {
         const result = itemReg.exec(content)
