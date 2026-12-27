@@ -58,7 +58,8 @@ async function formatDocument(document: vscode.TextDocument, sort: boolean, alig
     const columnOffset = range ? range.start.character : 0
 
     logger.log('Parse active BibTeX document for AST.')
-    const ast = await lw.parser.parse.bib(document.uri, document.getText(range))
+    const content = document.getText(range)
+    const ast = await lw.parser.parse.bib(document.uri, content)
     if (ast === undefined) {
         return []
     }
@@ -103,7 +104,7 @@ async function formatDocument(document: vscode.TextDocument, sort: boolean, alig
     for (let i = 0; i < entries.length; i++) {
         if (align && bibtexParser.isEntry(entries[i])) {
             const entry: bibtexParser.Entry = entries[i] as bibtexParser.Entry
-            text = bibtexFormat(entry, formatConfig)
+            text = bibtexFormat(entry, formatConfig, content)
         } else {
             text = document.getText(sortedEntryLocations[i])
         }

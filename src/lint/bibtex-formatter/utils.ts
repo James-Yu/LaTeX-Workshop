@@ -181,11 +181,46 @@ function bibtexSortByMonth(a: BibtexEntry, b: BibtexEntry, config: BibtexFormatC
     return monthOrder.indexOf(getFieldString(a, 'month', config).toLowerCase()) - monthOrder.indexOf(getFieldString(b, 'month', config).toLowerCase())
 }
 
+type EntryComments = {
+    /** The comment on the last line of a field, or on the first line of the entry for `undefined` */
+    inline: Map<bibtexParser.Field | undefined, string>,
+    /** The comments on the lines above a field, or above the end of the entry for `undefined` */
+    above: Map<bibtexParser.Field | undefined, string[]>
+}
+
+/**
+ * Collect the `%` comments around the fields of an entry. The parser skips them, so they are not in the AST.
+ * @param entry the bibtexParser.Entry
+ * @param text the text that was parsed to get the entry
+ */
+function getComments(entry: bibtexParser.Entry, text: string): EntryComments {
+    const comments: EntryComments = { inline: new Map(), above: new Map() }
+    let previous: bibtexParser.Field | undefined = undefined
+    let start = entry.location.start.offset
+    for (const field of [...entry.content, undefined]) {
+        const gap = text.slice(start, field?.location.start.offset ?? entry.location.end.offset)
+        const found = (gap.match(/%[^\n]*/g) ?? []).map(comment => comment.trimEnd())
+        if (/^[^\n]*%/.test(gap)) {
+            comments.inline.set(previous, found.shift() as string)
+        }
+        comments.above.set(field, found)
+        previous = field
+        start = field?.location.end.offset ?? start
+    }
+    return comments
+}
+
 /**
  * Creates an aligned string from a bibtexParser.Entry
  * @param entry the bibtexParser.Entry
+ * @param text the text that was parsed to get the entry. It is needed to keep the comments in the entry
  */
-export function bibtexFormat(entry: bibtexParser.Entry, config: BibtexFormatConfig): string {
+export function bibtexFormat(entry: bibtexParser.Entry, config: BibtexFormatConfig, text?: string): string {
+    // Must be done before sorting the fields
+    const comments = text === undefined ? undefined : getComments(entry, text)
+    const inlineComment = (field?: bibtexParser.Field) => comments?.inline.has(field) ? ' ' + comments.inline.get(field) : ''
+    const commentsAbove = (field?: bibtexParser.Field) => (comments?.above.get(field) ?? []).map(comment => '\n' + config.tab + comment).join('')
+
     let s = ''
 
     s += '@' + (config.case.type === 'lowercase' ? entry.entryType.toLowerCase() : entry.entryType.toUpperCase()) + '{' + (entry.internalKey ?? '')
@@ -204,8 +239,9 @@ export function bibtexFormat(entry: bibtexParser.Entry, config: BibtexFormatConf
     }
 
     const convertCase = config.case.field === 'lowercase' ? (str: string) => str.toLowerCase() : (str: string) => str.toUpperCase()
+    let previous: bibtexParser.Field | undefined = undefined
     fields.forEach(field => {
-        s += ',\n' + config.tab + convertCase(field.name)
+        s += ',' + inlineComment(previous) + commentsAbove(field) + '\n' + config.tab + convertCase(field.name)
         let indent = config.tab + ' '.repeat(field.name.length)
         if (config.alignOnEqual) {
             const adjustedLength = ' '.repeat(maxFieldLength - field.name.length)
@@ -215,13 +251,15 @@ export function bibtexFormat(entry: bibtexParser.Entry, config: BibtexFormatConf
         s += ' = '
         indent += ' '.repeat(' = '.length + config.left.length)
         s += fieldToString(field.value, indent, config)
+        previous = field
     })
 
-    if (config.trailingComma) {
+    // Without any field, this is the comma after the key. The parser needs it
+    if (config.trailingComma || fields.length === 0) {
         s += ','
     }
 
-    s += '\n}'
+    s += inlineComment(previous) + commentsAbove() + '\n}'
 
     return s
 }
