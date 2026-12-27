@@ -569,6 +569,53 @@ describe(path.basename(__filename).split('.')[0] + ':', () => {
     })
 
     describe('FormattingProvider.provideDocumentFormattingEdits', () => {
+        it('should keep the comments in an entry', async () => {
+            const edits = await formatDocument(makeBibDocument(`@article{art1, % to read
+author = {Davis, J.}, % and others
+    % number ={2},
+  %volume = {3},
+  year = {2022} % or 2023
+  , title = {A fake article},
+  % pages = {1--2},
+}
+`))
+
+            assert.deepStrictEqual(edits.map(edit => edit.newText), [`@article{art1, % to read
+  author = {Davis, J.}, % and others
+  % number ={2},
+  %volume = {3},
+  year = {2022}, % or 2023
+  title = {A fake article}
+  % pages = {1--2},
+}`])
+        })
+
+        it('should move the comments in an entry with the fields when the fields are sorted', async () => {
+            set.config('bibtex-fields.sort.enabled', true)
+            set.config('bibtex-format.trailingComma', true)
+
+            const edits = await formatDocument(makeBibDocument(`@article{art1, % to read
+  year = {2022}, % or 2023
+  % the full name
+  author = {Davis, J.}
+  % pages = {1--2}
+}
+`))
+
+            assert.deepStrictEqual(edits.map(edit => edit.newText), [`@article{art1, % to read
+  % the full name
+  author = {Davis, J.},
+  year = {2022}, % or 2023
+  % pages = {1--2}
+}`])
+        })
+
+        it('should keep the comments and the comma after the key in an entry without fields', async () => {
+            const edits = await formatDocument(makeBibDocument('@article{art1,\n% year = {2022}\n}\n\n@misc{misc1,}\n'))
+
+            assert.deepStrictEqual(edits.map(edit => edit.newText), ['@article{art1,\n  % year = {2022}\n}', '@misc{misc1,\n}'])
+        })
+
         it('should return edits for a valid bibtex document', async () => {
             set.config('bibtex-format.align-equal.enabled', true)
 
@@ -774,6 +821,14 @@ describe(path.basename(__filename).split('.')[0] + ':', () => {
 
             assert.ok(Array.isArray(edits))
             assert.ok(edits.length > 0)
+        })
+
+        it('should keep the comments of the entries in a range', async () => {
+            const content = '@article{art1,\n  % one\n  year = 1\n}\n\n@article{art2,\n  % two\n  year = 2\n}\n'
+
+            const edits = await formatDocumentRange(makeBibDocument(content), new vscode.Range(5, 0, 8, 1))
+
+            assert.deepStrictEqual(edits.map(edit => edit.newText), ['@article{art2,\n  % two\n  year = 2\n}'])
         })
 
         it('should return no edits when parser returns undefined', async () => {
