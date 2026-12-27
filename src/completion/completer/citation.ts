@@ -387,26 +387,32 @@ function removeEntriesInFile(file: string) {
 
 /**
  * Updates the Manager cache for bibitems with Cache.
- * Cache `content` is parsed with regular expressions,
+ * Cache `contentTrimmed` is parsed with regular expressions,
  * and the result is used to update the cache bibitem element.
  */
 function parse(cache: FileCache) {
-    cache.elements.bibitem = parseContent(cache.filePath, cache.content)
+    cache.elements.bibitem = parseContent(cache.filePath, cache.contentTrimmed)
 }
 
 function parseContent(file: string, content: string): CitationItem[] {
-    const itemReg = /^(?!%).*\\bibitem(?:\[[^[\]{}]*\])?{([^}]*)}/gm
+    const itemReg = /\\bibitem\s*(?=[[{])/g
     const items: CitationItem[] = []
     while (true) {
         const result = itemReg.exec(content)
         if (result === null) {
             break
         }
-        const postContent = content.substring(result.index + result[0].length, content.indexOf('\n', result.index)).trim()
+        const keyReg = /\s*{([^}]*)}/y
+        keyReg.lastIndex = skipBibitemLabel(content, itemReg.lastIndex)
+        const key = keyReg.exec(content)?.[1]
+        if (key === undefined) {
+            continue
+        }
+        const postContent = content.substring(keyReg.lastIndex).split('\n', 1)[0].trim()
         const positionContent = content.substring(0, result.index).split('\n')
         items.push({
-            key: result[1],
-            label: result[1],
+            key,
+            label: key,
             file,
             kind: vscode.CompletionItemKind.Reference,
             detail: `${postContent}\n...`,
@@ -415,6 +421,29 @@ function parseContent(file: string, content: string): CitationItem[] {
         })
     }
     return items
+}
+
+/**
+ * Returns the index after the optional label of a `\bibitem`, or `start` if there is none.
+ * Like in LaTeX, a `]` inside braces does not end the label, e.g., `[{Doe [ed.](2020)}]`.
+ */
+function skipBibitemLabel(content: string, start: number): number {
+    if (content[start] !== '[') {
+        return start
+    }
+    let depth = 0
+    for (let i = start + 1; i < content.length && depth >= 0; i++) {
+        if (content[i] === '\\') {
+            i++
+        } else if (content[i] === '{') {
+            depth++
+        } else if (content[i] === '}') {
+            depth--
+        } else if (content[i] === ']' && depth === 0) {
+            return i + 1
+        }
+    }
+    return start
 }
 
 class Fields extends Map<string, string> implements CitationField {
