@@ -451,6 +451,16 @@ describe(path.basename(__filename).split('.')[0] + ':', () => {
             sinon.assert.calledOnceWithExactly(insert, position, '\\end{x}')
         })
 
+        it('should preserve the star when closing an environment in display math', async () => {
+            const line = '\\[f(x) = \\begin{dcases*} x & if \\(x \\ge 0\\), \\\\ -x & if \\(x < 0\\) '
+            const position = new vscode.Position(1, line.length)
+            const { insert } = activate('\\begin{document}\n' + line + '\n\\end{document}', position)
+
+            await pair.close()
+
+            sinon.assert.calledOnceWithExactly(insert, position, '\\end{dcases*}')
+        })
+
         it('should log when there is no unclosed environment', async () => {
             activate('text', new vscode.Position(0, 0))
 

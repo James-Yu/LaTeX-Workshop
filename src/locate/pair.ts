@@ -169,7 +169,7 @@ function buildMacroPairTreeFromNode(doc: vscode.TextDocument, node: Ast.Node, ne
         if (node.content === 'begin' && next?.type === 'group' && next.content[0]?.type === 'string') {
             // This is an unbalanced environment
             const beginPos = new vscode.Position(node.position.start.line - 1, node.position.start.column - 1)
-            const envName = next.content[0].content
+            const envName = argContentToStr(next.content)
             const envTeX = `\\begin{${envName}}`
             const currentMacroPair = new MacroPair(PairType.ENVIRONMENT, envTeX, beginPos)
             if (parentMacroPair) {
