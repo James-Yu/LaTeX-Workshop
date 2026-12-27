@@ -62,7 +62,8 @@ describe(path.basename(__filename).split('.')[0] + ':', () => {
                     ['chicago2020', 15, 'Doe, J. 2020. A Title.\n...'],
                     ['bracket2018', 17, 'Lee, C., editor. 2018. A Handbook.\n...'],
                     ['plain2017', 19, 'An item with a label without braces.\n...'],
-                    ['verb2023', 25, '\\verb|Widget| reference manual.\n...']
+                    ['verb2023', 25, '\\verb|Widget| reference manual.\n...'],
+                    ['percent2023', 27, '\\verb|10%| reference manual.\n...']
                 ]
             )
         })

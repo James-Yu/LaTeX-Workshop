@@ -387,14 +387,17 @@ function removeEntriesInFile(file: string) {
 
 /**
  * Updates the Manager cache for bibitems with Cache.
- * Cache `content` without comments is parsed with regular expressions,
+ * Cache `content` is parsed with regular expressions,
  * and the result is used to update the cache bibitem element.
  */
 function parse(cache: FileCache) {
-    cache.elements.bibitem = parseContent(cache.filePath, stripComments(cache.content))
+    cache.elements.bibitem = parseContent(cache.filePath, cache.content)
 }
 
-function parseContent(file: string, content: string): CitationItem[] {
+function parseContent(file: string, rawContent: string): CitationItem[] {
+    // `stripComments` only cuts the end of lines, so positions are the same in `rawContent`
+    const content = stripComments(rawContent)
+    const rawLines = rawContent.split('\n')
     // `stripComments` keeps `%` before two hex digits, e.g., `%2024`, so skip lines starting with `%`
     const itemReg = /\\bibitem(?<!^\s*%.*)\s*(?=[[{])/gm
     const items: CitationItem[] = []
@@ -409,7 +412,9 @@ function parseContent(file: string, content: string): CitationItem[] {
         if (key === undefined) {
             continue
         }
-        const postContent = content.substring(keyReg.lastIndex).split('\n', 1)[0].trim()
+        // `stripComments` also cuts `\verb|10%|`, so read the text after the key from the raw line
+        const keyContent = content.substring(0, keyReg.lastIndex).split('\n')
+        const postContent = rawLines[keyContent.length - 1].substring(keyContent[keyContent.length - 1].length).replace(/^\s*%.*/, '').trim()
         const positionContent = content.substring(0, result.index).split('\n')
         items.push({
             key,
