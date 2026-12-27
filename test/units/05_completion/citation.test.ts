@@ -45,6 +45,28 @@ describe(path.basename(__filename).split('.')[0] + ':', () => {
             assert.strictEqual(bibItem?.position.line, 4)
             assert.strictEqual(bibItem?.position.character, 0)
         })
+
+        it('should parse \\bibitem with braces in the optional label', async () => {
+            const labelPath = get.path(fixture, 'bibitems-label.tex')
+            await lw.cache.refreshCache(labelPath)
+            const labelCache = lw.cache.get(labelPath)!
+            citation.parse(labelCache)
+            const bibItems = labelCache.elements.bibitem ?? []
+
+            assert.deepStrictEqual(
+                bibItems.map(item => [item.key, item.position.line, item.detail]),
+                [
+                    ['natbib2016', 2, '\n...'],
+                    ['revtex2019', 6, '\n...'],
+                    ['acm2021', 11, '\n...'],
+                    ['chicago2020', 15, 'Doe, J. 2020. A Title.\n...'],
+                    ['bracket2018', 17, 'Lee, C., editor. 2018. A Handbook.\n...'],
+                    ['plain2017', 19, 'An item with a label without braces.\n...'],
+                    ['verb2023', 25, '\\verb|Widget| reference manual.\n...'],
+                    ['percent2023', 27, '\\verb|10%| reference manual.\n...']
+                ]
+            )
+        })
     })
 
     describe('lw.completion->citation.parseBibFile', () => {

@@ -4,7 +4,7 @@ import { lw } from '../../lw'
 import type { CitationField, CitationItem, CompletionArgs, CompletionItem, CompletionProvider } from '../../types'
 import type { FileCache } from '../../types'
 
-import { trimMultiLineString } from '../../utils/utils'
+import { stripComments, trimMultiLineString } from '../../utils/utils'
 import { computeFilteringRange } from './completerutils'
 import { rankCitations } from './utils/citationrank'
 
@@ -394,19 +394,31 @@ function parse(cache: FileCache) {
     cache.elements.bibitem = parseContent(cache.filePath, cache.content)
 }
 
-function parseContent(file: string, content: string): CitationItem[] {
-    const itemReg = /^(?!%).*\\bibitem(?:\[[^[\]{}]*\])?{([^}]*)}/gm
+function parseContent(file: string, rawContent: string): CitationItem[] {
+    // `stripComments` only cuts the end of lines, so positions are the same in `rawContent`
+    const content = stripComments(rawContent)
+    const rawLines = rawContent.split('\n')
+    // `stripComments` keeps `%` before two hex digits, e.g., `%2024`, so skip lines starting with `%`
+    const itemReg = /\\bibitem(?<!^\s*%.*)\s*(?=[[{])/gm
     const items: CitationItem[] = []
     while (true) {
         const result = itemReg.exec(content)
         if (result === null) {
             break
         }
-        const postContent = content.substring(result.index + result[0].length, content.indexOf('\n', result.index)).trim()
+        const keyReg = /\s*{([^}]*)}/y
+        keyReg.lastIndex = skipBibitemLabel(content, itemReg.lastIndex)
+        const key = keyReg.exec(content)?.[1]
+        if (key === undefined) {
+            continue
+        }
+        // `stripComments` also cuts `\verb|10%|`, so read the text after the key from the raw line
+        const keyContent = content.substring(0, keyReg.lastIndex).split('\n')
+        const postContent = rawLines[keyContent.length - 1].substring(keyContent[keyContent.length - 1].length).replace(/^\s*%.*/, '').trim()
         const positionContent = content.substring(0, result.index).split('\n')
         items.push({
-            key: result[1],
-            label: result[1],
+            key,
+            label: key,
             file,
             kind: vscode.CompletionItemKind.Reference,
             detail: `${postContent}\n...`,
@@ -415,6 +427,29 @@ function parseContent(file: string, content: string): CitationItem[] {
         })
     }
     return items
+}
+
+/**
+ * Returns the index after the optional label of a `\bibitem`, or `start` if there is none.
+ * Like in LaTeX, a `]` inside braces does not end the label, e.g., `[{Doe [ed.](2020)}]`.
+ */
+function skipBibitemLabel(content: string, start: number): number {
+    if (content[start] !== '[') {
+        return start
+    }
+    let depth = 0
+    for (let i = start + 1; i < content.length && depth >= 0; i++) {
+        if (content[i] === '\\') {
+            i++
+        } else if (content[i] === '{') {
+            depth++
+        } else if (content[i] === '}') {
+            depth--
+        } else if (content[i] === ']' && depth === 0) {
+            return i + 1
+        }
+    }
+    return start
 }
 
 class Fields extends Map<string, string> implements CitationField {
