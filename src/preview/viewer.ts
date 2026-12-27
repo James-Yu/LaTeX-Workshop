@@ -37,6 +37,9 @@ lw.watcher.pdf.onChange(pdfUri => {
 lw.onConfigChange(['view.pdf.toolbar.hide.timeout', 'view.pdf.invert', 'view.pdf.invertMode', 'view.pdf.color', 'view.pdf.internal', 'view.pdf.reload.transition'], () => {
     reload()
 })
+vscode.window.onDidChangeActiveColorTheme(() => {
+    reload()
+})
 
 const isViewing = (fileUri: vscode.Uri) => manager.getClients(fileUri) !== undefined
 
