@@ -160,6 +160,29 @@ describe(path.basename(__filename).split('.')[0] + ':', () => {
             assert.strictEqual(environment.end, undefined)
         })
 
+        it('should preserve an unclosed starred environment', async () => {
+            const [environment] = await pair.build(document('\\begin{dcases*}\nx'))
+
+            assert.strictEqual(environment.start, '\\begin{dcases*}')
+            assert.strictEqual(environment.end, undefined)
+        })
+
+        it('should preserve an unclosed environment whose name spans multiple string tokens', async () => {
+            const [environment] = await pair.build(document('\\begin{my-env*}\nx'))
+
+            assert.strictEqual(environment.start, '\\begin{my-env*}')
+            assert.strictEqual(environment.end, undefined)
+        })
+
+        it('should find an unclosed environment inside display math', async () => {
+            const [math] = await pair.build(document('\\[f(x) = \\begin{dcases*} x \\]'))
+
+            assert.strictEqual(math.children.length, 1)
+            assert.strictEqual(math.children[0].start, '\\begin{dcases*}')
+            assert.strictEqual(math.children[0].end, undefined)
+            assert.strictEqual(math.children[0].parent, math)
+        })
+
         it('should nest unclosed environments', async () => {
             const [outer] = await pair.build(document('\\begin{outer}\n\\begin{inner}'))
 
@@ -449,6 +472,41 @@ describe(path.basename(__filename).split('.')[0] + ':', () => {
             await pair.close()
 
             sinon.assert.calledOnceWithExactly(insert, position, '\\end{x}')
+        })
+
+        it('should close a starred environment with its full name', async () => {
+            const line = '\\[f(x) = \\begin{dcases*} x & if \\(x \\ge 0\\), \\\\ -x & if \\(x < 0\\) '
+            const content = [
+                '\\documentclass{article}',
+                '\\usepackage{mathtools}',
+                '\\begin{document}',
+                line,
+                '\\end{document}'
+            ].join('\n')
+            const position = new vscode.Position(3, line.length)
+            const { insert } = activate(content, position)
+
+            await pair.close()
+
+            sinon.assert.calledOnceWithExactly(insert, position, '\\end{dcases*}')
+        })
+
+        it('should close an indented starred environment with matching indentation', async () => {
+            const { replace } = activate('  \\begin{equation*}\n  ', new vscode.Position(1, 2))
+
+            await pair.close()
+
+            sinon.assert.calledOnceWithExactly(replace, new vscode.Range(1, 0, 1, 2), '  \\end{equation*}')
+        })
+
+        it('should close an unclosed starred environment inside closed display math', async () => {
+            const content = '\\[f(x) = \\begin{dcases*} x \\]'
+            const position = new vscode.Position(0, content.length - 2)
+            const { insert } = activate(content, position)
+
+            await pair.close()
+
+            sinon.assert.calledOnceWithExactly(insert, position, '\\end{dcases*}')
         })
 
         it('should log when there is no unclosed environment', async () => {

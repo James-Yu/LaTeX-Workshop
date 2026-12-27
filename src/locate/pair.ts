@@ -148,12 +148,25 @@ function buildMacroPairTreeFromNode(doc: vscode.TextDocument, node: Ast.Node, ne
     } else if (node.type === 'displaymath') {
         const beginPos = new vscode.Position(node.position.start.line - 1, node.position.start.column - 1)
         const endPos = new vscode.Position(node.position.end.line - 1, node.position.end.column - 1)
-        if (doc.getText(new vscode.Range(beginPos, beginPos.translate(0, 2))) === '$$') {
-            const currentMacroPair = new MacroPair(PairType.DISPLAYMATH, '$$', beginPos, '$$', endPos)
-            macros.push(currentMacroPair)
+        const isDollar = doc.getText(new vscode.Range(beginPos, beginPos.translate(0, 2))) === '$$'
+        const currentMacroPair = new MacroPair(
+            PairType.DISPLAYMATH,
+            isDollar ? '$$' : '\\[',
+            beginPos,
+            isDollar ? '$$' : '\\]',
+            endPos
+        )
+        if (parentMacroPair) {
+            currentMacroPair.parent = parentMacroPair
+            parentMacroPair.children.push(currentMacroPair)
         } else {
-            const currentMacroPair = new MacroPair(PairType.DISPLAYMATH, '\\[', beginPos, '\\]', endPos)
             macros.push(currentMacroPair)
+        }
+        let childParent: MacroPair | undefined = currentMacroPair
+        for (let index = 0; index < node.content.length; index++) {
+            const subnode = node.content[index]
+            const subnext = index === node.content.length - 1 ? undefined : node.content[index + 1]
+            childParent = buildMacroPairTreeFromNode(doc, subnode, subnext, childParent, macros)
         }
     } else if (node.type === 'inlinemath') {
         const beginPos = new vscode.Position(node.position.start.line - 1, node.position.start.column - 1)
@@ -166,10 +179,10 @@ function buildMacroPairTreeFromNode(doc: vscode.TextDocument, node: Ast.Node, ne
             macros.push(currentMacroPair)
         }
     } else if (node.type === 'macro') {
-        if (node.content === 'begin' && next?.type === 'group' && next.content[0]?.type === 'string') {
+        if (node.content === 'begin' && next?.type === 'group' && next.content.length > 0 && next.content.every(item => item.type === 'string')) {
             // This is an unbalanced environment
             const beginPos = new vscode.Position(node.position.start.line - 1, node.position.start.column - 1)
-            const envName = next.content[0].content
+            const envName = argContentToStr(next.content)
             const envTeX = `\\begin{${envName}}`
             const currentMacroPair = new MacroPair(PairType.ENVIRONMENT, envTeX, beginPos)
             if (parentMacroPair) {
