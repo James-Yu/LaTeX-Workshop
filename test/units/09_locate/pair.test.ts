@@ -201,6 +201,14 @@ describe(path.basename(__filename).split('.')[0] + ':', () => {
     })
 
     describe('goto', () => {
+        it('should navigate an environment nested in display math', async () => {
+            const { editor } = activate('\\[\\begin{aligned}\nx\n\\end{aligned}\\]', new vscode.Position(0, 4))
+
+            await pair.goto()
+
+            assert.deepStrictEqual(editor.selection.active, new vscode.Position(2, 0))
+        })
+
         it('should move from an environment start to its end', async () => {
             const { editor } = activate('\\begin{x}\ny\n\\end{x}', new vscode.Position(0, 2))
 
@@ -269,6 +277,28 @@ describe(path.basename(__filename).split('.')[0] + ':', () => {
     })
 
     describe('name', () => {
+        for (const [before, after] of [
+            ['\\begin{myequation}x|\\end{myequation}', '\\[x|\\]'],
+            ['  \\begin{equ|ation}x\\end{equation}', '  \\|[x\\]'],
+            ['\\begin{equation}x\\end{equat|ion} and more text', '\\[x\\|] and more text'],
+            ['\\begin{equation}\nx\n  \\end{equat|ion} tail', '\\[\nx\n  \\|] tail'],
+            ['  \\|[x\\]', '  \\|begin{equation*}x\\end{equation*}'],
+            ['\\[x\\|] tail', '\\begin{equation*}x\\|end{equation*} tail']
+        ]) {
+            it('should toggle and preserve the cursor in ' + before, async () => {
+                const { editor, document: testDocument } = activate(before.replace('|', ''), new vscode.Position(0, 0))
+                const position = testDocument.positionAt(before.indexOf('|'))
+                editor.selection = new vscode.Selection(position, position)
+                const applied = acceptWorkspaceEdit(testDocument)
+
+                await pair.name('equationToggle')
+                await applied
+
+                assert.strictEqual(testDocument.getText(), after.replace('|', ''))
+                assert.deepStrictEqual(editor.selection.active, testDocument.positionAt(after.indexOf('|')))
+            })
+        }
+
         it('should select both environment names', async () => {
             const { editor } = activate('\\begin{center}\nx\n\\end{center}', new vscode.Position(1, 0))
             const applied = acceptWorkspaceEdit()
@@ -317,14 +347,64 @@ describe(path.basename(__filename).split('.')[0] + ':', () => {
             assert.deepStrictEqual(editor.selection.active, new vscode.Position(1, 0))
         })
 
-        it('should keep a same-line cursor inside a toggled equation', async () => {
+        it('should toggle the display wrapper in both directions without changing aligned', async () => {
+            const body = '\\begin{aligned}a&=b\\end{aligned}'
+            const line = '\\[' + body + '\\]'
+            const position = new vscode.Position(0, line.indexOf('&'))
+            const { editor, document: testDocument } = activate(line, position)
+            const applied = acceptWorkspaceEdit(testDocument)
+
+            await pair.name('equationToggle')
+            await applied
+
+            assert.strictEqual(editor.document.getText(), '\\begin{equation*}' + body + '\\end{equation*}')
+            await pair.name('equationToggle')
+            assert.strictEqual(editor.document.getText(), line)
+            assert.deepStrictEqual(editor.selection.active, position)
+        })
+
+        it('should toggle the outer equation around split', async () => {
+            const body = '\\begin{split}a&=b\\end{split}'
+            const { editor, document: testDocument } = activate('\\begin{equation}\n' + body + '\n\\end{equation}', new vscode.Position(1, body.indexOf('&')))
+            const applied = acceptWorkspaceEdit(testDocument)
+
+            await pair.name('equationToggle')
+            await applied
+
+            assert.strictEqual(editor.document.getText(), '\\[\n' + body + '\n\\]')
+        })
+
+        it('should not turn a matrix in inline math or its surrounding center into display math', async () => {
+            const line = '\\begin{center}$\\begin{matrix}x\\end{matrix}$\\end{center}'
+            activate(line, new vscode.Position(0, line.indexOf('}x') + 1))
+            const apply = sandbox.stub(vscode.workspace, 'applyEdit').resolves(true)
+
+            await pair.name('equationToggle')
+
+            sinon.assert.notCalled(apply)
+        })
+
+        it('should still select the inner environment names in display math', async () => {
+            const { editor } = activate('\\[\\begin{aligned}\nx\n\\end{aligned}\\]', new vscode.Position(1, 0))
+            const applied = acceptWorkspaceEdit()
+
+            await pair.name('selection')
+            await applied
+
+            assert.deepStrictEqual(editor.selections, [
+                new vscode.Selection(0, 9, 0, 16),
+                new vscode.Selection(2, 5, 2, 12)
+            ])
+        })
+
+        it('should keep the cursor after x when toggling a same-line equation', async () => {
             const { editor } = activate('\\begin{equation*}x\\end{equation*}', new vscode.Position(0, 18))
             const applied = acceptWorkspaceEdit()
 
             await pair.name('equationToggle')
             await applied
 
-            assert.deepStrictEqual(editor.selection.active, new vscode.Position(0, 2))
+            assert.deepStrictEqual(editor.selection.active, new vscode.Position(0, 3))
         })
 
         it('should add name cursors when converting display math', async () => {
@@ -382,6 +462,15 @@ describe(path.basename(__filename).split('.')[0] + ':', () => {
     })
 
     describe('select', () => {
+        it('should expand the inner environment selection to the display delimiters', async () => {
+            const { editor } = activate('\\[\\begin{aligned}\nx\n\\end{aligned}\\]', new vscode.Position(1, 0))
+
+            await pair.select('whole')
+            assert.deepStrictEqual(editor.selection, new vscode.Selection(0, 2, 2, 13))
+            await pair.select('whole')
+            assert.deepStrictEqual(editor.selection, new vscode.Selection(0, 0, 2, 15))
+        })
+
         it('should select environment content', async () => {
             const { editor } = activate('\\begin{center}\nx\n\\end{center}', new vscode.Position(1, 0))
 
@@ -434,6 +523,63 @@ describe(path.basename(__filename).split('.')[0] + ':', () => {
     })
 
     describe('close', () => {
+        for (const line of [
+            '\\[\\begin{ti|kzcd} x\\]',
+            '\\[\\begin {tikzcd|} x\\]',
+            '\\[\\begin{tikzcd} x\\|]',
+            '$$\\begin{tikzcd} x$|$',
+            '\\begin{outer}\\[x|\\]'
+        ]) {
+            it('should avoid inserting a closing environment in ' + line, async () => {
+                const { insert, replace } = activate(line.replace('|', ''), new vscode.Position(0, line.indexOf('|')))
+
+                await pair.close()
+
+                sinon.assert.notCalled(insert)
+                sinon.assert.notCalled(replace)
+            })
+        }
+
+        it('should close immediately between the opening environment and the math delimiter', async () => {
+            const line = '\\[\\begin{tikzcd}'
+            const position = new vscode.Position(0, line.length)
+            const { insert } = activate(line + '\\]', position)
+
+            await pair.close()
+
+            sinon.assert.calledOnceWithExactly(insert, position, '\\end{tikzcd}')
+        })
+
+        it('should skip an unmatched conditional when closing an environment in math', async () => {
+            const line = '\\[\\begin{tikzcd} \\ifdraft x'
+            const position = new vscode.Position(0, line.length)
+            const { insert } = activate(line + '\\]', position)
+
+            await pair.close()
+
+            sinon.assert.calledOnceWithExactly(insert, position, '\\end{tikzcd}')
+        })
+
+        it('should close an environment before the closing display math delimiter', async () => {
+            const line = '\\[\\begin{tikzcd} '
+            const position = new vscode.Position(1, line.length)
+            const { insert } = activate('\\begin{document}\n' + line + '\\]\n\\end{document}', position)
+
+            await pair.close()
+
+            sinon.assert.calledOnceWithExactly(insert, position, '\\end{tikzcd}')
+        })
+
+        it('should ignore an unclosed environment after leaving math mode', async () => {
+            const line = '\\begin{outer}$\\begin{inner} $'
+            const position = new vscode.Position(0, line.length)
+            const { insert } = activate(line, position)
+
+            await pair.close()
+
+            sinon.assert.calledOnceWithExactly(insert, position, '\\end{outer}')
+        })
+
         it('should close an indented environment with matching indentation', async () => {
             const { replace } = activate('  \\begin{x}\n  ', new vscode.Position(1, 2))
 

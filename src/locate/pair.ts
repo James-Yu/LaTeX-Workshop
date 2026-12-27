@@ -16,6 +16,8 @@ export const pair = {
 
 enum PairType { ENVIRONMENT, DISPLAYMATH, INLINEMATH, MACRO}
 
+const displayMathBegin = /^\\begin\{(?:displaymath|(?:equation|align|flalign|alignat|gather|multline|eqnarray|subeqnarray)\*?)\}$/
+
 const delimiters = [
     {type: PairType.ENVIRONMENT, start: /\\begin\{([\w\d]+\*?)\}/, end: /\\end\{([\w\d]+\*?)/},
     {type: PairType.INLINEMATH, start: /\\\(/, end: /\\\)/},
@@ -28,6 +30,8 @@ const delimiters = [
 ]
 
 class MacroPair {
+    /** Source position after the opening token, including any spaces before the name. */
+    public contentStart = this.startPosition.translate(0, this.start.length)
     /** The list of contained pairs */
     public children: MacroPair[] = []
     /** The parent of top-level pairs must be undefined */
@@ -49,7 +53,7 @@ class MacroPair {
      * Does the start statement contain `pos`
      */
     startContains(pos: vscode.Position): boolean {
-        const startRange = new vscode.Range(this.startPosition, this.startPosition.translate(0, this.start.length))
+        const startRange = new vscode.Range(this.startPosition, this.contentStart)
         return startRange.contains(pos)
     }
 
@@ -116,55 +120,37 @@ function buildMacroPairTreeFromNode(doc: vscode.TextDocument, node: Ast.Node, ne
     if (node.position === undefined) {
         return parentMacroPair
     }
-    if (node.type === 'environment' || node.type === 'mathenv') {
-        // The following is necessary as node.env may be Ast.String, bug in upstream (16.06.23)
-        const envName = argContentToStr([node.env as unknown as Ast.Node]) || node.env
+    if (node.type === 'environment' || node.type === 'mathenv' || node.type === 'displaymath' || node.type === 'inlinemath') {
+        const beginPos = new vscode.Position(node.position.start.line - 1, node.position.start.column - 1)
+        const endPos = new vscode.Position(node.position.end.line - 1, node.position.end.column - 1)
         let currentMacroPair: MacroPair | undefined
-        // If we encounter `\begin{document}`, clear macro pairs
-        if (envName === 'document') {
-            macros.length = 0
-            currentMacroPair = undefined
-            parentMacroPair = undefined
+        if (node.type === 'displaymath') {
+            const dollars = doc.getText(new vscode.Range(beginPos, beginPos.translate(0, 2))) === '$$'
+            currentMacroPair = new MacroPair(PairType.DISPLAYMATH, dollars ? '$$' : '\\[', beginPos, dollars ? '$$' : '\\]', endPos)
+        } else if (node.type === 'inlinemath') {
+            const dollar = doc.getText(new vscode.Range(beginPos, beginPos.translate(0, 1))) === '$'
+            currentMacroPair = new MacroPair(PairType.INLINEMATH, dollar ? '$' : '\\(', beginPos, dollar ? '$' : '\\)', endPos)
         } else {
-            const beginName = `\\begin{${envName}}`
-            const endName = `\\end{${envName}}`
-            const beginPos = new vscode.Position(node.position.start.line - 1, node.position.start.column - 1)
-            const endPos = new vscode.Position(node.position.end.line - 1, node.position.end.column - 1)
-            currentMacroPair = new MacroPair(PairType.ENVIRONMENT, beginName, beginPos, endName, endPos)
-            if (parentMacroPair) {
-                currentMacroPair.parent = parentMacroPair
-                parentMacroPair.children.push(currentMacroPair)
+            // The following is necessary as node.env may be Ast.String, bug in upstream (16.06.23)
+            const envName = argContentToStr([node.env as unknown as Ast.Node]) || node.env
+            if (envName === 'document') {
+                macros.length = 0
             } else {
-                macros.push(currentMacroPair)
+                currentMacroPair = new MacroPair(PairType.ENVIRONMENT, `\\begin{${envName}}`, beginPos, `\\end{${envName}}`, endPos)
             }
-            parentMacroPair = currentMacroPair
         }
+        if (currentMacroPair) {
+            currentMacroPair.parent = parentMacroPair
+            const siblings = parentMacroPair?.children ?? macros
+            siblings.push(currentMacroPair)
+        }
+        parentMacroPair = currentMacroPair
         for (let index = 0; index < node.content.length; index++) {
             const subnode = node.content[index]
             const subnext = index === node.content.length - 1 ? undefined : node.content[index + 1]
             parentMacroPair = buildMacroPairTreeFromNode(doc, subnode, subnext, parentMacroPair, macros)
         }
         parentMacroPair = currentMacroPair?.parent
-    } else if (node.type === 'displaymath') {
-        const beginPos = new vscode.Position(node.position.start.line - 1, node.position.start.column - 1)
-        const endPos = new vscode.Position(node.position.end.line - 1, node.position.end.column - 1)
-        if (doc.getText(new vscode.Range(beginPos, beginPos.translate(0, 2))) === '$$') {
-            const currentMacroPair = new MacroPair(PairType.DISPLAYMATH, '$$', beginPos, '$$', endPos)
-            macros.push(currentMacroPair)
-        } else {
-            const currentMacroPair = new MacroPair(PairType.DISPLAYMATH, '\\[', beginPos, '\\]', endPos)
-            macros.push(currentMacroPair)
-        }
-    } else if (node.type === 'inlinemath') {
-        const beginPos = new vscode.Position(node.position.start.line - 1, node.position.start.column - 1)
-        const endPos = new vscode.Position(node.position.end.line - 1, node.position.end.column - 1)
-        if (doc.getText(new vscode.Range(beginPos, beginPos.translate(0, 1))) === '$') {
-            const currentMacroPair = new MacroPair(PairType.INLINEMATH, '$', beginPos, '$', endPos)
-            macros.push(currentMacroPair)
-        } else {
-            const currentMacroPair = new MacroPair(PairType.INLINEMATH, '\\(', beginPos, '\\)', endPos)
-            macros.push(currentMacroPair)
-        }
     } else if (node.type === 'macro') {
         if (node.content === 'begin' && next?.type === 'group' && next.content[0]?.type === 'string') {
             // This is an unbalanced environment
@@ -172,6 +158,9 @@ function buildMacroPairTreeFromNode(doc: vscode.TextDocument, node: Ast.Node, ne
             const envName = argContentToStr(next.content)
             const envTeX = `\\begin{${envName}}`
             const currentMacroPair = new MacroPair(PairType.ENVIRONMENT, envTeX, beginPos)
+            if (next.position) {
+                currentMacroPair.contentStart = new vscode.Position(next.position.end.line - 1, next.position.end.column - 1)
+            }
             if (parentMacroPair) {
                 currentMacroPair.parent = parentMacroPair
                 parentMacroPair.children.push(currentMacroPair)
@@ -380,6 +369,29 @@ async function goto() {
     }
 }
 
+function findNamePair(pairs: MacroPair[], toggle: boolean): MacroPair | undefined {
+    let innermost: MacroPair | undefined
+    for (const candidate of pairs.reverse()) {
+        if (!candidate.end || !candidate.endPosition) {
+            continue
+        }
+        if (toggle && candidate.type === PairType.INLINEMATH) {
+            return
+        }
+        if (candidate.type === PairType.DISPLAYMATH) {
+            return candidate
+        }
+        if (candidate.type === PairType.ENVIRONMENT) {
+            if (!toggle || displayMathBegin.test(candidate.start)) {
+                return candidate
+            }
+            // Prefer a surrounding display wrapper, but allow standalone custom environments.
+            innermost ??= candidate
+        }
+    }
+    return innermost
+}
+
 /**
  * Selects or adds a multi-cursor to an environment name.
  *
@@ -400,11 +412,7 @@ async function name(action: 'selection'|'cursor'|'equationToggle') {
     let startingPos = editor.selection.active
     const document = editor.document
 
-    // Only keep display math and environments
-    const matchedPairs = (await locateSurroundingPair(startingPos, document)).filter((macroPair: MacroPair) => {
-        return macroPair.end && macroPair.endPosition && [PairType.DISPLAYMATH, PairType.ENVIRONMENT].includes(macroPair.type)
-    })
-    const matchedPair = matchedPairs.at(-1)
+    const matchedPair = findNamePair(await locateSurroundingPair(startingPos, document), action === 'equationToggle')
     if (!matchedPair?.end || !matchedPair?.endPosition) {
         logger.log('No matched macro pair found in envNameAction')
         return
@@ -414,33 +422,32 @@ async function name(action: 'selection'|'cursor'|'equationToggle') {
     let endEnvStartPos = matchedPair.endPosition.translate(0, -matchedPair.end.length + '\\end{'.length)
 
     const edit = new vscode.WorkspaceEdit()
-    let envNameLength: number
-    if (matchedPair.type === PairType.DISPLAYMATH) {
+    let envNameLength = matchedPair.start.length - '\\begin{}'.length
+    if (matchedPair.type === PairType.DISPLAYMATH || action === 'equationToggle') {
+        const toEnvironment = matchedPair.type === PairType.DISPLAYMATH
         const eqText = action === 'cursor' ? '' : 'equation*'
-        const beginRange = new vscode.Range(matchedPair.startPosition, matchedPair.startPosition.translate(0, 2)) // 2 = '\\['.length
-        const endRange = new vscode.Range(matchedPair.endPosition.translate(0, -2), matchedPair.endPosition) // 2 = '\\]'.length
+        const opening = toEnvironment ? '\\begin{' + eqText + '}' : '\\['
+        const closing = toEnvironment ? '\\end{' + eqText + '}' : '\\]'
+        const beginRange = new vscode.Range(matchedPair.startPosition, matchedPair.contentStart)
+        const endRange = new vscode.Range(matchedPair.endPosition.translate(0, -matchedPair.end.length), matchedPair.endPosition)
         envNameLength = eqText.length
-        edit.replace(document.uri, endRange, `\\end{${eqText}}`)
-        edit.replace(document.uri, beginRange, `\\begin{${eqText}}`)
-        const diff = 'begin{}'.length + envNameLength - '['.length
-        if (startingPos.line === matchedPair.startPosition.line) {
-            startingPos = startingPos.translate(0, diff)
-        }
-        if (matchedPair.startPosition.line === matchedPair.endPosition.line) {
-            endEnvStartPos = endEnvStartPos.translate(0, diff)
-        }
-    } else if (matchedPair.type === PairType.ENVIRONMENT) {
-        if (action === 'equationToggle') {
-            const beginRange = new vscode.Range(matchedPair.startPosition, matchedPair.startPosition.translate(0, matchedPair.start.length))
-            const endRange = new vscode.Range(matchedPair.endPosition.translate(0, -matchedPair.end.length), matchedPair.endPosition)
-            edit.replace(document.uri, endRange, '\\]')
-            edit.replace(document.uri, beginRange, '\\[')
-            if (startingPos.line === matchedPair.startPosition.line) {
-                const diff = Math.max('['.length - matchedPair.start.length, -startingPos.character)
+        edit.replace(document.uri, endRange, closing)
+        edit.replace(document.uri, beginRange, opening)
+
+        // Map each delimiter before shifting the rest of the opening line.
+        const diff = opening.length - matchedPair.start.length
+        if (startingPos.isBefore(beginRange.end)) {
+            startingPos = beginRange.start.translate(0, Math.min(startingPos.character - beginRange.start.character, opening.length - 1))
+        } else {
+            if (endRange.contains(startingPos)) {
+                startingPos = endRange.start.translate(0, Math.min(startingPos.character - endRange.start.character, closing.length - 1))
+            }
+            if (startingPos.line === beginRange.start.line) {
                 startingPos = startingPos.translate(0, diff)
             }
-        } else {
-            envNameLength = matchedPair.start.length - '\\begin{}'.length
+        }
+        if (beginRange.start.line === endRange.start.line) {
+            endEnvStartPos = endEnvStartPos.translate(0, diff)
         }
     }
 
@@ -511,9 +518,19 @@ async function close() {
     const cursorPos = editor.selection.active
     const document = editor.document
 
-    const matchedPairs = (await locateSurroundingPair(cursorPos, document)).filter((macroPair: MacroPair) => { return !macroPair.endPosition})
-
-    const matchedPair = matchedPairs.at(-1)
+    let matchedPair: MacroPair | undefined
+    for (const candidate of await locateSurroundingPair(cursorPos, document)) {
+        if (cursorPos.isBefore(candidate.contentStart) ||
+            (candidate.end && candidate.endPosition && cursorPos.isAfter(candidate.endPosition.translate(0, -candidate.end.length)))) {
+            return
+        }
+        if (candidate.type === PairType.DISPLAYMATH || candidate.type === PairType.INLINEMATH) {
+            // Never close an outer environment inside math delimiters.
+            matchedPair = undefined
+        } else if (candidate.type === PairType.ENVIRONMENT && !candidate.endPosition) {
+            matchedPair = candidate
+        }
+    }
     if (!matchedPair) {
         logger.log('No matched macro pair found in envNameAction')
         return
