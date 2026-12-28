@@ -11,6 +11,7 @@ enum MathMode {
 }
 
 type LineRange = {start: number, end: number}
+type Delimiter = {line: number, index: number, mode: MathMode}
 
 /**
  * Transform inline math delimiters $ ... $ into \( ... \) and
@@ -38,6 +39,7 @@ export class MathFixer {
 
         const mathStack: MathMode[] = []
         const edits: vscode.TextEdit[] = []
+        const delimiters: Delimiter[] = []
         let explOn = false
 
         for (let i = 0; i < strippedLines.length; i++) {
@@ -60,13 +62,19 @@ export class MathFixer {
                 }
 
                 // `$$` is handled before `$` so display math keeps precedence over inline math.
-                if (match[2]) {
-                    this.handleDisplayMath(i, sLine, index, mathStack, edits)
-                } else if (match[3]) {
-                    this.toggleMathDelimiter(i, index, 1, MathMode.Inline, mathStack, edits)
-                }
+                delimiters.push({ line: i, index, mode: match[2] ? MathMode.Display : MathMode.Inline })
             }
         }
+
+        const lines = text.split('\n')
+        delimiters.forEach(({ line, index, mode }, i) => {
+            if (mode === MathMode.Inline) {
+                this.toggleMathDelimiter(line, index, 1, MathMode.Inline, mathStack, edits)
+            } else {
+                const closesLater = () => this.closesOnLaterLine(delimiters, i, lines)
+                this.handleDisplayMath(line, strippedLines[line], index, closesLater, mathStack, edits)
+            }
+        })
 
         return edits
     }
@@ -96,8 +104,30 @@ export class MathFixer {
 
         return { ranges, explOn }
     }
-    private handleDisplayMath(lineNumber: number, sLine: string, index: number, mathStack: MathMode[], edits: vscode.TextEdit[]) {
-        if (this.shouldTreatAsEmptyInlineMath(sLine, index, mathStack)) {
+
+    /**
+     * Check whether the `$$` at `delimiters[opening]` is closed on a later line of the same
+     * paragraph. An even number of `$$` after it means that they pair up without it.
+     */
+    private closesOnLaterLine(delimiters: Delimiter[], opening: number, lines: string[]): boolean {
+        let end = delimiters[opening].line + 1
+        while (end < lines.length && lines[end].trim() !== '') {
+            end++
+        }
+        let inInline = false
+        let closed = false
+        for (let i = opening + 1; i < delimiters.length && delimiters[i].line < end; i++) {
+            if (delimiters[i].mode === MathMode.Inline) {
+                inInline = !inInline
+            } else if (!inInline) {
+                closed = !closed
+            }
+        }
+        return closed
+    }
+
+    private handleDisplayMath(lineNumber: number, sLine: string, index: number, closesLater: () => boolean, mathStack: MathMode[], edits: vscode.TextEdit[]) {
+        if (this.shouldTreatAsEmptyInlineMath(sLine, index, closesLater, mathStack)) {
             this.toggleMathDelimiter(lineNumber, index, 1, MathMode.Inline, mathStack, edits)
             this.toggleMathDelimiter(lineNumber, index + 1, 1, MathMode.Inline, mathStack, edits)
             return
@@ -106,14 +136,17 @@ export class MathFixer {
         this.toggleMathDelimiter(lineNumber, index, 2, MathMode.Display, mathStack, edits)
     }
 
-    private shouldTreatAsEmptyInlineMath(sLine: string, index: number, mathStack: MathMode[]): boolean {
+    private shouldTreatAsEmptyInlineMath(sLine: string, index: number, closesLater: () => boolean, mathStack: MathMode[]): boolean {
         const isOpeningDisplay = mathStack.length === 0 || mathStack[mathStack.length - 1] !== MathMode.Display
         if (!isOpeningDisplay) {
             return false
         }
 
         const closingIndex = sLine.substring(index + 2).indexOf('$$')
-        return closingIndex === -1 || closingIndex === 0
+        if (closingIndex === -1) {
+            return mathStack.length > 0 || !closesLater()
+        }
+        return closingIndex === 0
     }
 
     private toggleMathDelimiter(lineNumber: number, index: number, length: number, mode: MathMode, mathStack: MathMode[], edits: vscode.TextEdit[]) {
