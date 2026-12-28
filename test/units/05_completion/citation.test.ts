@@ -56,14 +56,35 @@ describe(path.basename(__filename).split('.')[0] + ':', () => {
             assert.deepStrictEqual(
                 bibItems.map(item => [item.key, item.position.line, item.detail]),
                 [
-                    ['natbib2016', 2, '\n...'],
-                    ['revtex2019', 6, '\n...'],
-                    ['acm2021', 11, '\n...'],
-                    ['chicago2020', 15, 'Doe, J. 2020. A Title.\n...'],
-                    ['bracket2018', 17, 'Lee, C., editor. 2018. A Handbook.\n...'],
-                    ['plain2017', 19, 'An item with a label without braces.\n...'],
-                    ['verb2023', 25, '\\verb|Widget| reference manual.\n...'],
-                    ['percent2023', 27, '\\verb|10%| reference manual.\n...']
+                    ['natbib2016', 2, 'Abbott, B.~P., Abbott, R., Abernathy, M.~R., \\& Ackley, K. 2016, \\prl, 116, 061102'],
+                    ['revtex2019', 6, '\\bibfield  {author} {\\bibinfo {author} {\\bibfnamefont {A.}~\\bibnamefont {M{\\"{u}}ller}}}'],
+                    ['acm2021', 11, '\\bibfield{author}{\\bibinfo{person}{Li Chen}}'],
+                    ['chicago2020', 15, 'Doe, J. 2020. A Title.'],
+                    ['bracket2018', 17, 'Lee, C., editor. 2018. A Handbook.'],
+                    ['plain2017', 19, 'An item with a label without braces.'],
+                    ['verb2023', 25, '\\verb|Widget| reference manual.'],
+                    ['percent2023', 27, '\\verb|10%| reference manual.']
+                ]
+            )
+        })
+
+        it('should show the whole text of \\bibitem', async () => {
+            const textPath = get.path(fixture, 'bibitems-text.tex')
+            await lw.cache.refreshCache(textPath)
+            const textCache = lw.cache.get(textPath)!
+            citation.parse(textCache)
+            const bibItems = textCache.elements.bibitem ?? []
+
+            assert.deepStrictEqual(
+                bibItems.map(item => [item.key, item.detail]),
+                [
+                    ['next2020', 'Donald~E. Knuth. \\newblock {\\em The {\\TeX}book}.'],
+                    ['blank2020', 'A text after a blank line.'],
+                    ['comment2020', 'A text after comments.'],
+                    ['same2020', 'A text on the same line, that continues here.'],
+                    ['empty2020', ''],
+                    ['declared2020', 'A text after a declaration.'],
+                    ['last2020', '']
                 ]
             )
         })
@@ -85,6 +106,14 @@ describe(path.basename(__filename).split('.')[0] + ':', () => {
             const suggestions = provider.from([''], { uri: vscode.Uri.file(texPath), langId: 'latex', line: '', position: new vscode.Position(0, 0) })
 
             assert.ok(suggestions.some(suggestion => suggestion.label === 'miller2024'))
+        })
+
+        it('should keep the text of \\bibitem for the hover after a completion', () => {
+            provider.from([''], { uri: vscode.Uri.file(texPath), langId: 'latex', line: '', position: new vscode.Position(0, 0) })
+
+            const item = citation.getItem('rodriguez2022')
+
+            assert.strictEqual(item?.documentation || item?.detail, 'J. Rodriguez, \\textit{Cybersecurity: Threats and Solutions}, Pearson Education, London, 2022.')
         })
 
         it('should not parse oversized bib file', async () => {

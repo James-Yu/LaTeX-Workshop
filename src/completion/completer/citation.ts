@@ -159,8 +159,11 @@ function provide(uri: vscode.Uri, line: string, position: vscode.Position): Comp
         item.range = range
         // Clear any ranking left on a cached entry by a previous fuzzy pass.
         item.sortText = undefined
-        // We need two spaces to ensure md newline
-        item.documentation = new vscode.MarkdownString( '\n' + item.fields.join(fields, true, '  \n') + '\n\n')
+        // A `\bibitem` has no fields, and the hover shows its `detail` only without `documentation`
+        if (item.fields.size > 0) {
+            // We need two spaces to ensure md newline
+            item.documentation = new vscode.MarkdownString( '\n' + item.fields.join(fields, true, '  \n') + '\n\n')
+        }
         return item
     })
 
@@ -412,16 +415,15 @@ function parseContent(file: string, rawContent: string): CitationItem[] {
         if (key === undefined) {
             continue
         }
-        // `stripComments` also cuts `\verb|10%|`, so read the text after the key from the raw line
+        // `stripComments` also cuts `\verb|10%|`, so read the text after the key from the raw lines
         const keyContent = content.substring(0, keyReg.lastIndex).split('\n')
-        const postContent = rawLines[keyContent.length - 1].substring(keyContent[keyContent.length - 1].length).replace(/^\s*%.*/, '').trim()
         const positionContent = content.substring(0, result.index).split('\n')
         items.push({
             key,
             label: key,
             file,
             kind: vscode.CompletionItemKind.Reference,
-            detail: `${postContent}\n...`,
+            detail: getBibitemText(rawLines, keyContent.length - 1, keyContent[keyContent.length - 1].length),
             fields: new Fields(),
             position: new vscode.Position(positionContent.length - 1, positionContent[positionContent.length - 1].length)
         })
@@ -450,6 +452,25 @@ function skipBibitemLabel(content: string, start: number): number {
         }
     }
     return start
+}
+
+/**
+ * Returns the text after the key of a `\bibitem`. Like in the output of BibTeX, the text may start on the next line,
+ * and it goes on until a blank line, the next item, or the end of the bibliography.
+ */
+function getBibitemText(lines: string[], line: number, character: number): string {
+    const texts: string[] = []
+    for (let i = line; i < lines.length; i++) {
+        const text = lines[i].substring(i === line ? character : 0).trim()
+        if (/^\\(?:bibitem|end\s*{)/.test(text) || (text === '' && texts.length > 0)) {
+            break
+        }
+        // REVTeX puts `\BibitemOpen` on its own line before the text
+        if (text !== '' && text !== '\\BibitemOpen' && !text.startsWith('%')) {
+            texts.push(text)
+        }
+    }
+    return texts.join(' ')
 }
 
 class Fields extends Map<string, string> implements CitationField {
