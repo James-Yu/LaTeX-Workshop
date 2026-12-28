@@ -102,6 +102,19 @@ describe(path.basename(__filename).split('.')[0] + ':', () => {
             }
         })
 
+        it('should keep the dots in latex.jobname when looking for the auxiliary file', () => {
+            set.config('latex.jobname', 'paper.v2')
+            const auxFile = path.resolve(path.dirname(texPath), 'paper.v2.aux')
+            fs.writeFileSync(auxFile, '\\newlabel{sec:1}{{4}{8}}')
+
+            try {
+                reference.setNumbersFromAuxFile(texPath)
+                assert.deepStrictEqual(reference.getItem('sec:1')?.prevIndex, {refNumber: '4', pageNumber: '8'})
+            } finally {
+                fs.unlinkSync(auxFile)
+            }
+        })
+
         it('should parse `xr` package references', async () => {
             readStub.withArgs(texPath).resolves('\\externaldocument{sub}')
             await lw.cache.refreshCache(texPath)

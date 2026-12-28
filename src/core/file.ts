@@ -416,7 +416,7 @@ function getPdfPath(texPath: string): string {
 async function getFlsPath(texPath: string): Promise<string | undefined> {
     const rootDir = path.dirname(texPath)
     const outDir = getOutDir(texPath)
-    const fileName = path.parse(getJobname(texPath)).name + '.fls'
+    const fileName = path.basename(`${getJobname(texPath)}.fls`)
     let flsFile = path.resolve(rootDir, path.join(outDir, fileName))
     if (await exists(flsFile)) {
         return flsFile
