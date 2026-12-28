@@ -124,7 +124,9 @@ function parseLine(line: string, state: ParserState) {
             const packageExtraLineResult = line.match(latexPackageWarningExtraLines)
             if (packageExtraLineResult) {
                 state.currentResult.text += '\n(' + packageExtraLineResult[1] + ')\t' + packageExtraLineResult[2] + (packageExtraLineResult[4] ? '.' : '')
-                state.currentResult.line = packageExtraLineResult[3] ? parseInt(packageExtraLineResult[3], 10) : 1
+                if (packageExtraLineResult[3]) {
+                    state.currentResult.line = parseInt(packageExtraLineResult[3], 10)
+                }
             } else if (state.insideError) {
                 const match = messageLine.exec(line)
                 if (match && match.length >= 2) {
