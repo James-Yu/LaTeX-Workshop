@@ -34,5 +34,49 @@ describe(path.basename(__filename).split('.')[0] + ':', () => {
             assert.strictEqual(select(lines, 4, 2), lines.slice(3, 5).join('\n'))
             assert.strictEqual(select(lines, 7, 0), lines.slice(6).join('\n'))
         })
+
+        it('should stop at the next section, \\\\appendix, or \\\\end{document} on the line of the heading', () => {
+            const end = ['\\section{A} Text of A. \\end{document}', 'After the document.']
+            assert.strictEqual(select(end, 0, 0), '\\section{A} Text of A. ')
+            assert.strictEqual(select(end, 0, 14), '\\section{A} Text of A. ')
+            assert.strictEqual(select(['\\begin{document}', ...end], 1, 5), '\\section{A} Text of A. ')
+            assert.strictEqual(select(['\\section{A}\\section{B}', 'Text of B.'], 0, 0), '\\section{A}')
+            assert.strictEqual(select(['\\section{A} Text of A. \\appendix', 'Text.'], 0, 0), '\\section{A} Text of A. ')
+        })
+
+        it('should keep the text before \\\\end{document} on a later line', () => {
+            assert.strictEqual(select(['\\section{A}', 'Text of A. \\end{document}', 'After the document.'], 1, 0), '\\section{A}\nText of A. ')
+        })
+
+        it('should not stop at a subsection, a comment, or inline verbatim on the line of the heading', () => {
+            const sub = ['\\section{A} \\subsection{A1} \\verb|\\end{document}| % \\section{B}', 'Text of A1.', '\\section{B}']
+            assert.strictEqual(select(sub, 0, 0), sub.slice(0, 2).join('\n'))
+        })
+
+        it('should not stop at a macro whose name starts with \\\\appendix', () => {
+            const name = ['\\section{A}', '\\appendixname', 'Text of A.', '\\section{B}']
+            assert.strictEqual(select(name, 0, 0), name.slice(0, 3).join('\n'))
+        })
+
+        it('should not depend on the cursor being after a backslash or inside inline verbatim', () => {
+            assert.strictEqual(select(['\\section{A}', '\\% \\end{document}', 'After the document.'], 1, 1), '\\section{A}\n\\% ')
+            assert.strictEqual(select(['\\section{A}', '\\verb|\\end{document}| \\end{document}', 'After the document.'], 1, 6), '\\section{A}\n\\verb|\\end{document}| ')
+        })
+
+        it('should skip a verbatim environment and stop at the section after it', () => {
+            const one = ['\\section{A} \\begin{verbatim}\\section{B}\\end{verbatim} \\section{B}', 'Text of B.']
+            assert.strictEqual(select(one, 0, 0), '\\section{A} \\begin{verbatim}\\section{B}\\end{verbatim} ')
+            const later = ['\\section{A}', 'Text of A.', '\\begin{verbatim*}\\section{B}\\end{verbatim*} \\section{B}', 'Text of B.']
+            assert.strictEqual(select(later, 1, 0), later.slice(0, 2).join('\n') + '\n\\begin{verbatim*}\\section{B}\\end{verbatim*} ')
+            const multi = ['\\section{A}', '\\begin{verbatim}', '  \\section{B}\\end{verbatim} \\section{B}', 'Text of B.']
+            assert.strictEqual(select(multi, 0, 0), multi.slice(0, 2).join('\n') + '\n  \\section{B}\\end{verbatim} ')
+        })
+
+        it('should stop at \\\\end{document} when the cursor is right after a verbatim environment', () => {
+            const one = ['\\section{A} \\begin{verbatim}x\\end{verbatim} \\end{document}', 'After the document.']
+            assert.strictEqual(select(one, 0, 43), '\\section{A} \\begin{verbatim}x\\end{verbatim} ')
+            const later = ['\\section{A}', 'Text of A.', '\\begin{verbatim}x\\end{verbatim} \\end{document}', 'After the document.']
+            assert.strictEqual(select(later, 2, 31), later.slice(0, 2).join('\n') + '\n\\begin{verbatim}x\\end{verbatim} ')
+        })
     })
 })

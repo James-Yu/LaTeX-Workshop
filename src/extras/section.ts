@@ -1,6 +1,6 @@
 import * as vscode from 'vscode'
 import { lw } from '../lw'
-import { stripCommentsAndVerbatim } from '../utils/utils'
+import { escapeRegExp, stripComments } from '../utils/utils'
 
 const logger = lw.log('Section')
 
@@ -10,7 +10,8 @@ export {
 
 interface MatchSection {
     level: string,
-    pos: vscode.Position
+    pos: vscode.Position,
+    end: number
 }
 
 const levels: string[] = ['part', 'chapter', 'section', 'subsection', 'subsubsection', 'paragraph', 'subparagraph']
@@ -126,17 +127,15 @@ function shiftSection(change: 'promote' | 'demote') {
  * Find the first sectioning macro above the current position
  *
  * @param pos the current position in the document
- * @param doc the text document
+ * @param content the lines of the document without comments and verbatim content
  */
-function searchLevelUp(pos: vscode.Position, doc: vscode.TextDocument): MatchSection | undefined {
-    const range = new vscode.Range(new vscode.Position(0, 0), pos.with(undefined, doc.lineAt(pos.line).range.end.character))
-    const content = stripCommentsAndVerbatim(doc.getText(range)).split('\n')
+function searchLevelUp(pos: vscode.Position, content: string[]): MatchSection | undefined {
     const pattern = '\\\\(' + levels.join('|') + ')\\*?(?:\\[.+?\\])?\\{.*?\\}'
     const regex = new RegExp(pattern)
     for (let i = pos.line; i >= 0; i -= 1) {
-        const res = content[i].match(regex)
+        const res = regex.exec(content[i])
         if (res) {
-            return {level: res[1], pos: new vscode.Position(i, 0)}
+            return {level: res[1], pos: new vscode.Position(i, 0), end: res.index + res[0].length}
         }
     }
     return
@@ -148,24 +147,49 @@ function searchLevelUp(pos: vscode.Position, doc: vscode.TextDocument): MatchSec
  * Stop at \appendix or \end{document}
  *
  * @param levels the list of sectioning macros
- * @param begin the position of the macro that starts the section
+ * @param begin the macro that starts the section
  * @param pos the current position in the document
+ * @param content the lines of the document without comments and verbatim content
  * @param doc the text document
  */
-function searchLevelDown(remainlevels: string[], begin: vscode.Position, pos: vscode.Position, doc: vscode.TextDocument): vscode.Position {
-    const range = new vscode.Range(pos, new vscode.Position(doc.lineCount, 0))
-    const content = stripCommentsAndVerbatim(doc.getText(range)).split('\n')
+function searchLevelDown(remainlevels: string[], begin: MatchSection, pos: vscode.Position, content: string[], doc: vscode.TextDocument): vscode.Position {
     const pattern = '\\\\(?:(' + remainlevels.join('|') + ')\\*?(?:\\[.+?\\])?\\{.*?\\}|appendix(?![a-zA-Z])|end{document})'
-    const regex = new RegExp(pattern)
-    // The cursor can be in front of the macro that starts the section
-    for (let i = pos.line === begin.line ? 1 : 0; i < content.length; i += 1) {
-        const res = content[i].match(regex)
+    const regex = new RegExp(pattern, 'g')
+    for (let i = pos.line; i < content.length; i += 1) {
+        // Search after the cursor, which can be in front of the macro that starts the section
+        regex.lastIndex = i === pos.line ? pos.character : 0
+        if (i === begin.pos.line) {
+            regex.lastIndex = Math.max(regex.lastIndex, begin.end)
+        }
+        const res = regex.exec(content[i])
         if (res) {
-            return doc.lineAt(i + pos.line - 1).range.end
+            if (i > begin.pos.line && doc.lineAt(i).text.slice(0, res.index).trim() === '') {
+                return doc.lineAt(i - 1).range.end
+            }
+            return new vscode.Position(i, res.index)
         }
     }
     // Return the end of file position
     return doc.lineAt(doc.lineCount - 1).range.end
+}
+
+/**
+ * Remove comments and replace verbatim content by white spaces.
+ * Unlike `stripCommentsAndVerbatim`, which removes verbatim environments,
+ * every character that is kept stays on the same line and column.
+ *
+ * @param text the content of the document
+ */
+function blankCommentsAndVerbatim(text: string): string {
+    let content = stripComments(text)
+    content = content.replace(/\\verb\*?([^a-zA-Z0-9]).*?\1/g, m => ' '.repeat(m.length))
+    const verbatimEnvs = (vscode.workspace.getConfiguration('latex-workshop').get('latex.verbatimEnvs') as string[] | undefined) ?? []
+    if (verbatimEnvs.length > 0) {
+        const envPatterns = verbatimEnvs.map(env => `${escapeRegExp(env)}\\*?`).join('|')
+        const regex = new RegExp(`\\\\begin{(${envPatterns})}.*?\\\\end{\\1}`, 'gmsi')
+        content = content.replace(regex, m => m.replace(/[^\r\n]/g, ' '))
+    }
+    return content
 }
 
 function selectSection() {
@@ -175,12 +199,13 @@ function selectSection() {
     if (editor === undefined) {
         return
     }
-    const beginLevel = searchLevelUp(editor.selection.anchor, editor.document)
+    const content = blankCommentsAndVerbatim(editor.document.getText()).split('\n')
+    const beginLevel = searchLevelUp(editor.selection.anchor, content)
     if (!beginLevel) {
         logger.log('Cannot find any section macro above current line.')
         return
     }
     const levelIndex = levels.indexOf(beginLevel.level)
-    const endPosition = searchLevelDown(levels.slice(0, levelIndex + 1), beginLevel.pos, editor.selection.end, editor.document)
+    const endPosition = searchLevelDown(levels.slice(0, levelIndex + 1), beginLevel, editor.selection.end, content, editor.document)
     editor.selection = new vscode.Selection(beginLevel.pos, endPosition)
 }
