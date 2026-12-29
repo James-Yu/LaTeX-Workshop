@@ -82,9 +82,12 @@ describe(path.basename(__filename).split('.')[0] + ':', () => {
                     ['blank2020', 'A text after a blank line.'],
                     ['comment2020', 'A text after comments.'],
                     ['same2020', 'A text on the same line, that continues here.'],
+                    ['trailing2020', 'Donald~E. Knuth. A 10\\% discount on \\verb|100%| of the books.\\newblock 1984.'],
+                    ['inline2020', 'The first of two.'],
+                    ['second2020', 'The second of two.'],
                     ['empty2020', ''],
                     ['declared2020', 'A text after a declaration.'],
-                    ['last2020', '']
+                    ['last2020', 'A text before the end.']
                 ]
             )
         })

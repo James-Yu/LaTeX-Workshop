@@ -455,22 +455,35 @@ function skipBibitemLabel(content: string, start: number): number {
 }
 
 /**
+ * Matches what ends the text of a `\bibitem` within a line: a comment, the next item, or the end of the bibliography.
+ * Without a second group it only steps over `\verb|10%|` or an escaped character such as `\%`.
+ */
+const bibitemTextEnd = /\\verb\*?([^a-zA-Z*\s]).*?\1|(%|\\bibitem|\\end\s*{\s*thebibliography|^\\end\s*{)|\\./g
+
+/**
  * Returns the text after the key of a `\bibitem`. Like in the output of BibTeX, the text may start on the next line,
  * and it goes on until a blank line, the next item, or the end of the bibliography.
  */
 function getBibitemText(lines: string[], line: number, character: number): string {
-    const texts: string[] = []
+    let text = ''
     for (let i = line; i < lines.length; i++) {
-        const text = lines[i].substring(i === line ? character : 0).trim()
-        if (/^\\(?:bibitem|end\s*{)/.test(text) || (text === '' && texts.length > 0)) {
+        const source = lines[i].substring(i === line ? character : 0).trim()
+        if (source === '' && text !== '') {
             break
         }
         // REVTeX puts `\BibitemOpen` on its own line before the text
-        if (text !== '' && text !== '\\BibitemOpen' && !text.startsWith('%')) {
-            texts.push(text)
+        if (source === '' || source === '\\BibitemOpen') {
+            continue
+        }
+        const end = Array.from(source.matchAll(bibitemTextEnd)).find(match => match[2])
+        text += source.substring(0, end?.index)
+        if (end === undefined) {
+            text += ' '
+        } else if (end[2] !== '%') {
+            break
         }
     }
-    return texts.join(' ')
+    return text.trim()
 }
 
 class Fields extends Map<string, string> implements CitationField {
