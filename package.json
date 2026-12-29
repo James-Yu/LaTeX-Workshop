@@ -3001,7 +3001,7 @@
         {
           "id": "latex-workshop-activitybar",
           "title": "LaTeX",
-          "icon": "./icons/activity-bar.svg"
+          "icon": "$(latex-workshop-activity-bar)"
         }
       ]
     },
@@ -3039,7 +3039,16 @@
         ],
         "priority": "default"
       }
-    ]
+    ],
+    "icons": {
+      "latex-workshop-activity-bar": {
+        "description": "Icon displayed in the activity bar (TeX)",
+        "default": {
+          "fontPath": "./icons/product-icons.ttf",
+          "fontCharacter": "\\E001"
+        }
+      }
+    }
   },
   "scripts": {
     "clean": "rimraf out/ .eslintcache",
@@ -3051,7 +3060,8 @@
     "test": "node ./out/test/runTest.js",
     "watch-src": "tsc -watch -p tsconfig.json",
     "watch-viewer": "tsc -watch -p viewer/tsconfig.json",
-    "update-grammar": "node ./dev/update-grammar.mjs"
+    "update-grammar": "node ./dev/update-grammar.mjs",
+    "update-product-icons": "node ./dev/update-product-icons.mjs"
   },
   "dependencies": {
     "cross-spawn": "^7.1.2",
@@ -3096,6 +3106,8 @@
     "node-fetch": "^3.3.2",
     "rimraf": "^6.1.3",
     "sinon": "^22.0.0",
+    "svg2ttf": "^6.1.0",
+    "svgicons2svgfont": "^16.0.0",
     "textmate-bailout": "^1.1.0",
     "typescript": "^6.0.3",
     "typescript-eslint": "^8.60.0",
