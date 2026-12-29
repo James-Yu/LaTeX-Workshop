@@ -1,5 +1,6 @@
 import { EOL } from 'os'
 import { lw } from '../lw'
+import * as fs from 'fs'
 import * as path from 'path'
 
 const logger = lw.log('Citations', 'Linter')
@@ -12,6 +13,10 @@ export function checkCitations() {
     return []
   }
   const auxFile = path.resolve(path.dirname(rootPath), lw.file.getAuxDir(rootPath), path.basename(`${lw.file.getJobname(rootPath)}.aux`))
+  if (!fs.existsSync(auxFile)) {
+    logger.log(`File ${auxFile} not found.`)
+    return []
+  }
 
   const {stdout, error} = lw.external.sync('checkcites', ['-u', auxFile], {
     cwd: lw.root.dir.path,
