@@ -7,7 +7,7 @@ import { checkCitations } from '../../../src/extras/checkcites'
 
 describe(path.basename(__filename).split('.')[0] + ':', () => {
     const rootDir = path.resolve(process.cwd(), 'project')
-    const rootFile = path.join(rootDir, 'main.tex')
+    let rootFile: string
     let syncStub: sinon.SinonStub
 
     before(() => {
@@ -18,7 +18,8 @@ describe(path.basename(__filename).split('.')[0] + ':', () => {
     beforeEach(() => {
         syncStub.reset()
         syncStub.returns({ stdout: Buffer.from('') })
-        set.root(rootFile)
+        // `set.root` can change the drive letter on Windows, and `setTeXDirs` needs the exact path
+        rootFile = set.root(rootDir, 'main.tex')
     })
 
     afterEach(() => {
