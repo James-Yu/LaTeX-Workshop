@@ -457,6 +457,16 @@ Test message`
             assert.strictEqual(latexLogParser.parse('Package hyperref Warning: Token not allowed in a PDF string (PDFDocEncoding):\n(hyperref)                removing `math shift\' on input line 42.', get.path('main.tex'))?.[0].line, 42)
         })
 
+        it('should keep the line number of a package message if more lines follow', () => {
+            const nextLine = 'Package hyperref Warning: Token not allowed in a PDF string (PDFDocEncoding):\n(hyperref)                removing `math shift\' on input line 42.\n(hyperref)                See the documentation.\n'
+            const firstLine = 'Package caption Warning: Unused \\captionsetup[figure] on input line 42.\n(caption)                See the caption package documentation for explanation.\n'
+            const error = './main.tex:42: Package keyval Error: foo undefined.\n(keyval)                See the keyval package documentation.\n'
+
+            for (const log of [nextLine, firstLine, error]) {
+                assert.strictEqual(latexLogParser.parse(log, get.path('main.tex'))?.[0].line, 42, log)
+            }
+        })
+
         it('should parse missing character warnings', () => {
             const log = 'Missing character: There is no ⫫ (U+2AEB) in font [latinmodern-math.otf]:mode=base;script=math;language=dflt;mathfontdimen=xetex;!'
             const warning = latexLogParser.parse(log, get.path('main.tex'))?.[0]
