@@ -1,6 +1,6 @@
-import * as vscode from 'vscode'
 import { EOL } from 'os'
 import { lw } from '../lw'
+import * as fs from 'fs'
 import * as path from 'path'
 
 const logger = lw.log('Citations', 'Linter')
@@ -8,14 +8,13 @@ const logger = lw.log('Citations', 'Linter')
 export function checkCitations() {
   logger.log('Checking citations.')
   const rootPath = lw.root.file.path
-  const scope = rootPath ? lw.file.toUri(rootPath) : undefined
-  const configuration = vscode.workspace.getConfiguration('latex-workshop', scope)
-  const aux = lw.root.file.path?.replace(/\.tex$/, '.aux')
-  const auxDir = path.join(path.dirname(aux || ''),path.normalize(configuration.get('latex.outDir') as string))
-  const auxBaseName = aux ? path.basename(aux) : ''
-  const auxFile = aux ? path.join(auxDir, auxBaseName) : undefined
-  if (!auxFile) {
-    logger.log('No aux file found.')
+  if (!rootPath) {
+    logger.log('No root file found.')
+    return []
+  }
+  const auxFile = path.resolve(path.dirname(rootPath), lw.file.getAuxDir(rootPath), path.basename(`${lw.file.getJobname(rootPath)}.aux`))
+  if (!fs.existsSync(auxFile)) {
+    logger.log(`File ${auxFile} not found.`)
     return []
   }
 
