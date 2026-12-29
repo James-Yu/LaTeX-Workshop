@@ -1,6 +1,6 @@
 import * as vscode from 'vscode'
 import { lw } from '../lw'
-import { escapeRegExp, stripComments } from '../utils/utils'
+import { stripCommentsAndVerbatim } from '../utils/utils'
 
 const logger = lw.log('Section')
 
@@ -173,25 +173,6 @@ function searchLevelDown(remainlevels: string[], begin: MatchSection, pos: vscod
     return doc.lineAt(doc.lineCount - 1).range.end
 }
 
-/**
- * Remove comments and replace verbatim content by white spaces.
- * Unlike `stripCommentsAndVerbatim`, which removes verbatim environments,
- * every character that is kept stays on the same line and column.
- *
- * @param text the content of the document
- */
-function blankCommentsAndVerbatim(text: string): string {
-    let content = stripComments(text)
-    content = content.replace(/\\verb\*?([^a-zA-Z0-9]).*?\1/g, m => ' '.repeat(m.length))
-    const verbatimEnvs = (vscode.workspace.getConfiguration('latex-workshop').get('latex.verbatimEnvs') as string[] | undefined) ?? []
-    if (verbatimEnvs.length > 0) {
-        const envPatterns = verbatimEnvs.map(env => `${escapeRegExp(env)}\\*?`).join('|')
-        const regex = new RegExp(`\\\\begin{(${envPatterns})}.*?\\\\end{\\1}`, 'gmsi')
-        content = content.replace(regex, m => m.replace(/[^\r\n]/g, ' '))
-    }
-    return content
-}
-
 function selectSection() {
     logger.log('Calling selectSection.')
 
@@ -199,7 +180,7 @@ function selectSection() {
     if (editor === undefined) {
         return
     }
-    const content = blankCommentsAndVerbatim(editor.document.getText()).split('\n')
+    const content = stripCommentsAndVerbatim(editor.document.getText()).split('\n')
     const beginLevel = searchLevelUp(editor.selection.anchor, content)
     if (!beginLevel) {
         logger.log('Cannot find any section macro above current line.')

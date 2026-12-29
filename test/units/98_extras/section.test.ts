@@ -72,6 +72,25 @@ describe(path.basename(__filename).split('.')[0] + ':', () => {
             assert.strictEqual(select(multi, 0, 0), multi.slice(0, 2).join('\n') + '\n  \\section{B}\\end{verbatim} ')
         })
 
+        it('should not treat a percent sign inside verbatim content as a comment', () => {
+            const verb = ['\\section{A}', '\\verb|%| Text. \\end{document}', 'After the document.']
+            assert.strictEqual(select(verb, 1, 10), '\\section{A}\n\\verb|%| Text. ')
+            const star = ['\\section{A}', '\\verb*|%| Text. \\end{document}', 'After the document.']
+            assert.strictEqual(select(star, 1, 11), '\\section{A}\n\\verb*|%| Text. ')
+            const env = ['\\section{A}', '\\begin{Verbatim}', '100% \\end{Verbatim} \\section{B}', 'Text of B.']
+            assert.strictEqual(select(env, 0, 0), '\\section{A}\n\\begin{Verbatim}\n100% \\end{Verbatim} ')
+        })
+
+        it('should ignore verbatim commands inside comments', () => {
+            const verb = ['\\section{A}', 'Text. % \\verb|', '\\section{B} |']
+            assert.strictEqual(select(verb, 1, 0), verb.slice(0, 2).join('\n'))
+            const env = ['\\section{A}', '% \\begin{verbatim}', '\\section{B}', '% \\end{verbatim}']
+            assert.strictEqual(select(env, 0, 0), env.slice(0, 2).join('\n'))
+            const star = ['\\section{A}', '\\let\\oldverb\\verb* % * \\end{document}', 'Text of A.']
+            assert.strictEqual(select(star, 0, 0), star.join('\n'))
+            assert.strictEqual(select(['\\section{A}', 'Text.\\\\% \\section{B}', 'Text of A.'], 0, 0), '\\section{A}\nText.\\\\% \\section{B}\nText of A.')
+        })
+
         it('should stop at \\\\end{document} when the cursor is right after a verbatim environment', () => {
             const one = ['\\section{A} \\begin{verbatim}x\\end{verbatim} \\end{document}', 'After the document.']
             assert.strictEqual(select(one, 0, 43), '\\section{A} \\begin{verbatim}x\\end{verbatim} ')
