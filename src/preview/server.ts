@@ -35,6 +35,7 @@ class WsServer extends ws.Server {
         const reqOrigin = req.headers['origin']
         if (
             reqOrigin === undefined ||
+            reqOrigin === this.validOrigin ||
             isLoopbackOrigin(reqOrigin) ||
             reqOrigin === getConfiguredExternalOrigin()
         ) {
@@ -224,6 +225,7 @@ function checkHttpOrigin(req: http.IncomingMessage, response: http.ServerRespons
     const reqOrigin = req.headers['origin']
     if (
         reqOrigin === undefined ||
+        reqOrigin === validOrigin ||
         reqOrigin.startsWith('vscode-webview:') ||
         isLoopbackOrigin(reqOrigin) ||
         reqOrigin === getConfiguredExternalOrigin()
