@@ -8,24 +8,6 @@ interface CmdSignature {
     readonly args: string
 }
 
-/**
- * Return {name, args} from a signature string `name` + `args`
- */
- export function splitSignatureString(signature: string): CmdSignature {
-    const i = signature.search(/[[{]/)
-    if (i > -1) {
-        return {
-            name: signature.substring(0, i),
-            args: signature.substring(i, undefined)
-        }
-    } else {
-        return {
-            name: signature,
-            args: ''
-        }
-    }
-}
-
 export class CmdEnvSuggestion extends vscode.CompletionItem implements CompletionItem {
     constructor(public label: string, public packageName: string, public keys: string[], public keyPos: number, public signature: CmdSignature, kind: vscode.CompletionItemKind, public ifCond?: string, public unusual?: boolean) {
         super(label, kind)
