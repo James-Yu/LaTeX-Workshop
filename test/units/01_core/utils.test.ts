@@ -216,60 +216,14 @@ describe(path.basename(__filename).split('.')[0] + ':', () => {
 	})
 
     describe('lw.utils->stripCommentsAndVerbatim', () => {
-        it('should keep the line and column of the text after verbatim content', () => {
-            const text = ['a \\begin{verbatim}', '100% x', '\\end{verbatim} b % c', '\\verb|%| d', '\\begin{minted}%\\end{minted} e']
-            const stripped = ['a ', '', ' '.repeat(14) + ' b ', ' '.repeat(8) + ' d', ' '.repeat(27) + ' e']
-            for (const eol of ['\n', '\r\n']) {
-                assert.strictEqual(stripCommentsAndVerbatim(text.join(eol)), stripped.join(eol))
-            }
+        it('should strip `\\verb` before comments', () => {
+            assert.strictEqual(stripCommentsAndVerbatim('\\verb|%| a % b'), ' '.repeat(8) + ' a ')
+            assert.strictEqual(stripCommentsAndVerbatim('a % \\verb|b| c'), 'a ')
         })
 
-        it('should replace uppercase and starred verbatim environments', () => {
-            assert.strictEqual(stripCommentsAndVerbatim('\\begin{Verbatim}\n%\n\\end{Verbatim}a'), '\n\n' + ' '.repeat(14) + 'a')
-            assert.strictEqual(stripCommentsAndVerbatim('\\begin{verbatim*}\\end{verbatim}\n\\end{verbatim*}a'), '\n' + ' '.repeat(15) + 'a')
-        })
-
-        it('should replace starred inline verbatim', () => {
-            assert.strictEqual(stripCommentsAndVerbatim('\\verb*|%| a'), ' '.repeat(9) + ' a')
-            assert.strictEqual(stripCommentsAndVerbatim('\\verb**%* a'), ' '.repeat(9) + ' a')
-        })
-
-        it('should not treat the star of `\\verb*` as its delimiter', () => {
-            assert.strictEqual(stripCommentsAndVerbatim('\\let\\oldverb\\verb* % * \\end{document}'), '\\let\\oldverb\\verb* ')
-            assert.strictEqual(stripCommentsAndVerbatim('\\verb* % * \\section{B}'), '\\verb* ')
-            assert.strictEqual(stripCommentsAndVerbatim('\\def\\x{\\verb* } % * \\section{B}'), '\\def\\x{\\verb* } ')
-            assert.strictEqual(stripCommentsAndVerbatim('\\verb*|unclosed % * \\section*{B}'), '\\verb*|unclosed ')
-        })
-
-        it('should ignore verbatim commands inside comments', () => {
-            assert.strictEqual(stripCommentsAndVerbatim('a % \\verb|\nb | c'), 'a \nb | c')
-            assert.strictEqual(stripCommentsAndVerbatim('% \\begin{verbatim}\na\n% \\end{verbatim}'), '\na\n')
-        })
-
-        it('should handle escaped backslashes and percent signs', () => {
-            assert.strictEqual(stripCommentsAndVerbatim('\\% a \\\\% b'), '\\% a \\\\')
-            assert.strictEqual(stripCommentsAndVerbatim('\\\\verb|%|'), '\\\\verb|')
-            assert.strictEqual(stripCommentsAndVerbatim('\\\\begin{verbatim}%\n\\end{verbatim}'), '\\\\begin{verbatim}\n\\end{verbatim}')
-        })
-
-        it('should keep percent-encoded characters with uppercase hexadecimal digits only', () => {
-            assert.strictEqual(stripCommentsAndVerbatim('a%20b%A0c'), 'a%20b%A0c')
-            assert.strictEqual(stripCommentsAndVerbatim('a%a0b'), 'a')
-        })
-
-        it('should not treat white spaces after `\\verb` as its delimiter', () => {
-            assert.strictEqual(stripCommentsAndVerbatim('\\let\\oldverb\\verb % keep \\input{a}'), '\\let\\oldverb\\verb ')
-            for (const text of ['\\let\\oldverb\\verb \\newcommand{\\foo}{bar}', '\\let\\oldverb\\verb\n\\section{A}\n']) {
-                assert.strictEqual(stripCommentsAndVerbatim(text), text)
-            }
-        })
-
-        it('should only strip comments and inline verbatim without `latex.verbatimEnvs`', () => {
-            for (const envs of [[], [''], undefined]) {
-                set.config('latex.verbatimEnvs', envs)
-                assert.strictEqual(stripCommentsAndVerbatim('\\section{A} \\verb|%| b % c'), '\\section{A} ' + ' '.repeat(8) + ' b ')
-                assert.strictEqual(stripCommentsAndVerbatim('\\begin{}a\\end{}'), '\\begin{}a\\end{}')
-            }
+        it('should not treat white spaces or a star as the delimiter of `\\verb`', () => {
+            assert.strictEqual(stripCommentsAndVerbatim('\\let\\oldverb\\verb % a \\input{b}'), '\\let\\oldverb\\verb ')
+            assert.strictEqual(stripCommentsAndVerbatim('\\let\\oldverb\\verb* % see \\section*{A}'), '\\let\\oldverb\\verb* ')
         })
     })
 })

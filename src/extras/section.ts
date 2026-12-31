@@ -11,7 +11,7 @@ export {
 interface MatchSection {
     level: string,
     pos: vscode.Position,
-    end: number
+    end: vscode.Position
 }
 
 const levels: string[] = ['part', 'chapter', 'section', 'subsection', 'subsubsection', 'paragraph', 'subparagraph']
@@ -127,15 +127,17 @@ function shiftSection(change: 'promote' | 'demote') {
  * Find the first sectioning macro above the current position
  *
  * @param pos the current position in the document
- * @param content the lines of the document without comments and verbatim content
+ * @param doc the text document
  */
-function searchLevelUp(pos: vscode.Position, content: string[]): MatchSection | undefined {
+function searchLevelUp(pos: vscode.Position, doc: vscode.TextDocument): MatchSection | undefined {
+    const range = new vscode.Range(new vscode.Position(0, 0), pos.with(undefined, doc.lineAt(pos.line).range.end.character))
+    const content = stripCommentsAndVerbatim(doc.getText(range)).split('\n')
     const pattern = '\\\\(' + levels.join('|') + ')\\*?(?:\\[.+?\\])?\\{.*?\\}'
     const regex = new RegExp(pattern)
     for (let i = pos.line; i >= 0; i -= 1) {
-        const res = regex.exec(content[i])
+        const res = content[i].match(regex)
         if (res) {
-            return {level: res[1], pos: new vscode.Position(i, 0), end: res.index + res[0].length}
+            return {level: res[1], pos: new vscode.Position(i, 0), end: new vscode.Position(i, (res.index ?? 0) + res[0].length)}
         }
     }
     return
@@ -147,26 +149,18 @@ function searchLevelUp(pos: vscode.Position, content: string[]): MatchSection | 
  * Stop at \appendix or \end{document}
  *
  * @param levels the list of sectioning macros
- * @param begin the macro that starts the section
  * @param pos the current position in the document
- * @param content the lines of the document without comments and verbatim content
  * @param doc the text document
  */
-function searchLevelDown(remainlevels: string[], begin: MatchSection, pos: vscode.Position, content: string[], doc: vscode.TextDocument): vscode.Position {
-    const pattern = '\\\\(?:(' + remainlevels.join('|') + ')\\*?(?:\\[.+?\\])?\\{.*?\\}|appendix(?![a-zA-Z])|end{document})'
-    const regex = new RegExp(pattern, 'g')
-    for (let i = pos.line; i < content.length; i += 1) {
-        // Search after the cursor, which can be in front of the macro that starts the section
-        regex.lastIndex = i === pos.line ? pos.character : 0
-        if (i === begin.pos.line) {
-            regex.lastIndex = Math.max(regex.lastIndex, begin.end)
-        }
-        const res = regex.exec(content[i])
+function searchLevelDown(remainlevels: string[], pos: vscode.Position, doc: vscode.TextDocument): vscode.Position {
+    const range = new vscode.Range(pos, new vscode.Position(doc.lineCount, 0))
+    const content = stripCommentsAndVerbatim(doc.getText(range)).split('\n')
+    const pattern = '\\\\(?:(' + remainlevels.join('|') + ')\\*?(?:\\[.+?\\])?\\{.*?\\})|\\\\appendix|\\\\end{document}'
+    const regex = new RegExp(pattern)
+    for (let i = 0; i < content.length; i += 1) {
+        const res = content[i].match(regex)
         if (res) {
-            if (i > begin.pos.line && doc.lineAt(i).text.slice(0, res.index).trim() === '') {
-                return doc.lineAt(i - 1).range.end
-            }
-            return new vscode.Position(i, res.index)
+            return i === 0 ? pos.translate(0, res.index) : doc.lineAt(i + pos.line - 1).range.end
         }
     }
     // Return the end of file position
@@ -180,13 +174,14 @@ function selectSection() {
     if (editor === undefined) {
         return
     }
-    const content = stripCommentsAndVerbatim(editor.document.getText()).split('\n')
-    const beginLevel = searchLevelUp(editor.selection.anchor, content)
+    const beginLevel = searchLevelUp(editor.selection.anchor, editor.document)
     if (!beginLevel) {
         logger.log('Cannot find any section macro above current line.')
         return
     }
     const levelIndex = levels.indexOf(beginLevel.level)
-    const endPosition = searchLevelDown(levels.slice(0, levelIndex + 1), beginLevel, editor.selection.end, content, editor.document)
+    // Skip the heading of the current section when the cursor is in front of it or inside it
+    const start = editor.selection.end.isBefore(beginLevel.end) ? beginLevel.end : editor.selection.end
+    const endPosition = searchLevelDown(levels.slice(0, levelIndex + 1), start, editor.document)
     editor.selection = new vscode.Selection(beginLevel.pos, endPosition)
 }

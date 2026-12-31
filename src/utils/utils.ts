@@ -97,36 +97,19 @@ export function stripEnvironments(text: string, envs: string[]): string {
 /**
  * Remove comments and verbatim content.
  * Note that the positions are preserved between the input and the output:
- *  - verbatim environments are replaced by as many empty lines, with white
- *    spaces on the last line so that the text after `\end{...}` keeps its column
+ *  - verbatim environments are replaced by as many empty lines
  *  - inline verbatim content is replaced by as many white spaces
- *
- * Both are found in one pass from left to right, so that a `%` in verbatim
- * content does not start a comment and a comment does not start verbatim content.
  *
  * @param text A multiline string to be stripped
  * @return the input text with comments and verbatim content removed.
  */
 export function stripCommentsAndVerbatim(text: string): string {
+    // Strip `\verb` first, as `%` does not start a comment in it. White spaces and `*` are not delimiters.
+    let content = text.replace(/\\verb\*?([^a-zA-Z0-9\s*]).*?\1/g, m => ' '.repeat(m.length))
+    content = stripComments(content)
     const configuration = vscode.workspace.getConfiguration('latex-workshop')
-    const verbatimEnvs = (configuration.get('latex.verbatimEnvs') as string[] | undefined) ?? []
-    // The names are not case sensitive, but the hexadecimal digits after `%` are
-    const envs = verbatimEnvs
-        .filter(env => env.length > 0)
-        .map(env => escapeRegExp(env).replace(/[a-z]/gi, c => `[${c.toLowerCase()}${c.toUpperCase()}]`))
-    const reg = new RegExp([
-        '\\\\verb(?:\\*|(?!\\*))([^a-zA-Z0-9\\s]).*?\\1',
-        ...envs.length > 0 ? [`\\\\begin{((?:${envs.join('|')})\\*?)}[^]*?\\\\end{\\2}`] : [],
-        '\\\\[^]', // Other macros and escaped characters, such as `\\` and `\%`
-        '%(?![2-9A-F][0-9A-F]).*'
-    ].join('|'), 'g')
-    return text.replace(reg, match => {
-        if (match.startsWith('%')) {
-            return ''
-        }
-        // Only `\` and the character after it are matched outside verbatim content
-        return match.length > 2 ? match.replace(/^[^\r\n]+(?=\r?\n)/gm, '').replace(/[^\r\n]/g, ' ') : match
-    })
+    const verbatimEnvs = configuration.get('latex.verbatimEnvs') as string[]
+    return stripEnvironments(content, verbatimEnvs)
 }
 
 /**
