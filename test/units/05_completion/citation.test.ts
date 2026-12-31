@@ -87,6 +87,8 @@ describe(path.basename(__filename).split('.')[0] + ':', () => {
                     ['second2020', 'The second of two.'],
                     ['empty2020', ''],
                     ['declared2020', 'A text after a declaration.'],
+                    ['url2020', 'A manual, \\url{https://example.com/a%20b}.'],
+                    ['command2020', 'A text before \\bibitemsep and after it.'],
                     ['last2020', 'A text before the end.']
                 ]
             )

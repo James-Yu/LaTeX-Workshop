@@ -457,8 +457,9 @@ function skipBibitemLabel(content: string, start: number): number {
 /**
  * Matches what ends the text of a `\bibitem` within a line: a comment, the next item, or the end of the bibliography.
  * Without a second group it only steps over `\verb|10%|` or an escaped character such as `\%`.
+ * Like in `stripComments`, `%20` in a url is not a comment.
  */
-const bibitemTextEnd = /\\verb\*?([^a-zA-Z*\s]).*?\1|(%|\\bibitem|\\end\s*{\s*thebibliography|^\\end\s*{)|\\./g
+const bibitemTextEnd = /\\verb\*?([^a-zA-Z*\s]).*?\1|(%(?![2-9A-F][0-9A-F])|\\bibitem(?:declare)?(?![a-zA-Z])|\\end\s*{\s*thebibliography|^\\end\s*{)|\\./g
 
 /**
  * Returns the text after the key of a `\bibitem`. Like in the output of BibTeX, the text may start on the next line,
