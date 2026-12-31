@@ -135,10 +135,6 @@ export type EnvironmentInfo = EnvironmentRaw & {
     detail: string
 }
 
-export type MacroInfo = MacroRaw & {
-    package: string
-}
-
 export type PackageObsolete = {
     includes: {[key: string]: string[]},
     macros: {[key: string]: any},
