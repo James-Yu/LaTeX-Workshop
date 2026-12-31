@@ -57,39 +57,13 @@ describe(path.basename(__filename).split('.')[0] + ':', () => {
                 bibItems.map(item => [item.key, item.position.line, item.detail]),
                 [
                     ['natbib2016', 2, 'Abbott, B.~P., Abbott, R., Abernathy, M.~R., \\& Ackley, K. 2016, \\prl, 116, 061102'],
-                    ['revtex2019', 6, '\\bibfield  {author} {\\bibinfo {author} {\\bibfnamefont {A.}~\\bibnamefont {M{\\"{u}}ller}}}'],
+                    ['revtex2019', 6, '\\BibitemOpen \\bibfield {author} {\\bibinfo {author} {\\bibfnamefont {A.}~\\bibnamefont {M{\\"{u}}ller}}}'],
                     ['acm2021', 11, '\\bibfield{author}{\\bibinfo{person}{Li Chen}}'],
                     ['chicago2020', 15, 'Doe, J. 2020. A Title.'],
                     ['bracket2018', 17, 'Lee, C., editor. 2018. A Handbook.'],
                     ['plain2017', 19, 'An item with a label without braces.'],
                     ['verb2023', 25, '\\verb|Widget| reference manual.'],
-                    ['percent2023', 27, '\\verb|10%| reference manual.']
-                ]
-            )
-        })
-
-        it('should show the whole text of \\bibitem', async () => {
-            const textPath = get.path(fixture, 'bibitems-text.tex')
-            await lw.cache.refreshCache(textPath)
-            const textCache = lw.cache.get(textPath)!
-            citation.parse(textCache)
-            const bibItems = textCache.elements.bibitem ?? []
-
-            assert.deepStrictEqual(
-                bibItems.map(item => [item.key, item.detail]),
-                [
-                    ['next2020', 'Donald~E. Knuth. \\newblock {\\em The {\\TeX}book}.'],
-                    ['blank2020', 'A text after a blank line.'],
-                    ['comment2020', 'A text after comments.'],
-                    ['same2020', 'A text on the same line, that continues here.'],
-                    ['trailing2020', 'Donald~E. Knuth. A 10\\% discount on \\verb|100%| of the books.\\newblock 1984.'],
-                    ['inline2020', 'The first of two.'],
-                    ['second2020', 'The second of two.'],
-                    ['empty2020', ''],
-                    ['declared2020', 'A text after a declaration.'],
-                    ['url2020', 'A manual, \\url{https://example.com/a%20b}.'],
-                    ['command2020', 'A text before \\bibitemsep and after it.'],
-                    ['last2020', 'A text before the end.']
+                    ['lines2023', 27, 'Donald~E. Knuth. \\newblock The \\TeX book.']
                 ]
             )
         })

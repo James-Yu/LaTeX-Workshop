@@ -159,7 +159,7 @@ function provide(uri: vscode.Uri, line: string, position: vscode.Position): Comp
         item.range = range
         // Clear any ranking left on a cached entry by a previous fuzzy pass.
         item.sortText = undefined
-        // A `\bibitem` has no fields, and the hover shows its `detail` only without `documentation`
+        // The hover shows the `detail` of a `\bibitem` only without `documentation`
         if (item.fields.size > 0) {
             // We need two spaces to ensure md newline
             item.documentation = new vscode.MarkdownString( '\n' + item.fields.join(fields, true, '  \n') + '\n\n')
@@ -398,11 +398,11 @@ function parse(cache: FileCache) {
 }
 
 function parseContent(file: string, rawContent: string): CitationItem[] {
-    // `stripComments` only cuts the end of lines, so positions are the same in `rawContent`
     const content = stripComments(rawContent)
-    const rawLines = rawContent.split('\n')
     // `stripComments` keeps `%` before two hex digits, e.g., `%2024`, so skip lines starting with `%`
     const itemReg = /\\bibitem(?<!^\s*%.*)\s*(?=[[{])/gm
+    // The text after the key goes on until a blank line, the next item, or the end of the bibliography
+    const textReg = /\s*([^]*?)(?=\n\s*\n|\\bibitem|\\end\b|$)/y
     const items: CitationItem[] = []
     while (true) {
         const result = itemReg.exec(content)
@@ -415,15 +415,14 @@ function parseContent(file: string, rawContent: string): CitationItem[] {
         if (key === undefined) {
             continue
         }
-        // `stripComments` also cuts `\verb|10%|`, so read the text after the key from the raw lines
-        const keyContent = content.substring(0, keyReg.lastIndex).split('\n')
+        textReg.lastIndex = keyReg.lastIndex
         const positionContent = content.substring(0, result.index).split('\n')
         items.push({
             key,
             label: key,
             file,
             kind: vscode.CompletionItemKind.Reference,
-            detail: getBibitemText(rawLines, keyContent.length - 1, keyContent[keyContent.length - 1].length),
+            detail: textReg.exec(content)?.[1].replace(/\s+/g, ' ').trim(),
             fields: new Fields(),
             position: new vscode.Position(positionContent.length - 1, positionContent[positionContent.length - 1].length)
         })
@@ -452,39 +451,6 @@ function skipBibitemLabel(content: string, start: number): number {
         }
     }
     return start
-}
-
-/**
- * Matches what ends the text of a `\bibitem` within a line: a comment, the next item, or the end of the bibliography.
- * Without a second group it only steps over `\verb|10%|` or an escaped character such as `\%`.
- * Like in `stripComments`, `%20` in a url is not a comment.
- */
-const bibitemTextEnd = /\\verb\*?([^a-zA-Z*\s]).*?\1|(%(?![2-9A-F][0-9A-F])|\\bibitem(?:declare)?(?![a-zA-Z])|\\end\s*{\s*thebibliography|^\\end\s*{)|\\./g
-
-/**
- * Returns the text after the key of a `\bibitem`. Like in the output of BibTeX, the text may start on the next line,
- * and it goes on until a blank line, the next item, or the end of the bibliography.
- */
-function getBibitemText(lines: string[], line: number, character: number): string {
-    let text = ''
-    for (let i = line; i < lines.length; i++) {
-        const source = lines[i].substring(i === line ? character : 0).trim()
-        if (source === '' && text !== '') {
-            break
-        }
-        // REVTeX puts `\BibitemOpen` on its own line before the text
-        if (source === '' || source === '\\BibitemOpen') {
-            continue
-        }
-        const end = Array.from(source.matchAll(bibitemTextEnd)).find(match => match[2])
-        text += source.substring(0, end?.index)
-        if (end === undefined) {
-            text += ' '
-        } else if (end[2] !== '%') {
-            break
-        }
-    }
-    return text.trim()
 }
 
 class Fields extends Map<string, string> implements CitationField {
