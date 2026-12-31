@@ -425,6 +425,77 @@ Test message`
             assert.strictEqual(warnings.length, 1)
         })
 
+        describe('file of a message after quoted document text', () => {
+            function filesOf(lines: string[]) {
+                return latexLogParser.parse(['(./main.tex (./chapter.tex', ...lines, ''].join('\n'), get.path('main.tex'))
+                    .filter(entry => entry.text.startsWith('Cannot find reference'))
+                    .map(entry => path.basename(entry.file))
+            }
+            const inChapter = 'LaTeX Warning: Reference `a\' on page 1 undefined on input line 9.'
+            const inMain = 'LaTeX Warning: Reference `b\' on page 1 undefined on input line 9.'
+
+            it('should ignore parentheses in the source line of an error', () => {
+                const error = ['! Undefined control sequence.', 'l.3 The value (see \\undefinedmacro', '                                  ) is small.']
+                assert.deepStrictEqual(filesOf([...error, '', inChapter, '', ')', inMain]), ['chapter.tex', 'main.tex'])
+            })
+
+            it('should ignore parentheses in the source line after a macro argument', () => {
+                const error = ['./chapter.tex:3: Undefined control sequence.', '<argument> \\badmacro ', '                      ', 'l.3 \\textbf{\\badmacro}', '                      ) (a']
+                assert.deepStrictEqual(filesOf([...error, '', inChapter, '', ')', inMain]), ['chapter.tex', 'main.tex'])
+            })
+
+            it('should ignore parentheses in the source line after the help text', () => {
+                const error = ['! LaTeX Error: Environment foo undefined.', '', 'See the LaTeX manual or LaTeX Companion for explanation.', 'Type  H <return>  for immediate help.', ' ...                                              ', '                                                  ', 'l.3 \\begin{foo}', '               x)']
+                assert.deepStrictEqual(filesOf([...error, '', inChapter, '', ')', inMain]), ['chapter.tex', 'main.tex'])
+            })
+
+            const hbox = ['Underfull \\hbox (badness 10000) in paragraph at lines 5--5', '[]\\OT1/cmr/m/n/10 An (un-break-able-', '']
+
+            it('should ignore parentheses in the content of a box', () => {
+                for (const show of ['both', 'overfull', 'underfull', 'none']) {
+                    set.config('message.badbox.show', show)
+                    assert.deepStrictEqual(filesOf([...hbox, inChapter, '', ')', inMain]), ['chapter.tex', 'main.tex'], show)
+                }
+            })
+
+            it('should ignore parentheses in the content of an excluded box', () => {
+                set.config('message.latexlog.exclude', ['^Underfull'])
+                assert.deepStrictEqual(filesOf([...hbox, inChapter, '', ')', inMain]), ['chapter.tex', 'main.tex'])
+            })
+
+            it('should ignore parentheses in the content of a box reported by the output routine', () => {
+                const box = ['Overfull \\hbox (50.0pt too wide) has occurred while \\output is active', '\\OT1/cmr/m/n/10 (averylonghead', '']
+                for (const show of ['both', 'none']) {
+                    set.config('message.badbox.show', show)
+                    assert.deepStrictEqual(filesOf([...box, inChapter, '', ')', inMain]), ['chapter.tex', 'main.tex'], show)
+                }
+            })
+
+            it('should ignore parentheses in a runaway argument', () => {
+                const error = ['Runaway argument?', '(see a more ', '! Forbidden control sequence found while scanning use of \\q.', '<inserted text> ', '                \\par ', 'l.4 more \\outm', '               b;']
+                assert.deepStrictEqual(filesOf([...error, '', inChapter, '', ')', inMain]), ['chapter.tex', 'main.tex'])
+            })
+
+            it('should parse the error after an empty runaway argument', () => {
+                for (const error of ['! Paragraph ended before \\q was complete.', './main.tex:4: Paragraph ended before \\q was complete.']) {
+                    const entries = latexLogParser.parse(`Runaway argument?\n${error}\n`, get.path('main.tex'))
+                    assert.deepStrictEqual(entries.map(entry => entry.type), ['error'], error)
+                }
+            })
+
+            it('should parse the line after document output that looks like a source line', () => {
+                const entries = latexLogParser.parse('l.5 done\n! Undefined control sequence.\nl.2 \\foo\n        \n', get.path('main.tex'))
+                assert.deepStrictEqual(entries.map(entry => entry.type), ['error'])
+            })
+
+            it('should parse the line after a vertical box', () => {
+                for (const show of ['both', 'none']) {
+                    set.config('message.badbox.show', show)
+                    assert.deepStrictEqual(filesOf([inChapter, '', 'Underfull \\vbox (badness 10000) detected at line 1', ')', inMain]), ['chapter.tex', 'main.tex'], show)
+                }
+            })
+        })
+
         it('should parse class/package/module/LaTeX3 warnings/infos', () => {
             const warningLogs = [
                 'Class MyClass Warning: This is a warning message on input line 42.',

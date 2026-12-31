@@ -13,6 +13,11 @@ const latexOverfullBoxOutput = /^(Overfull \\[vh]box \([^)]*\)) has occurred whi
 const latexUnderfullBox = /^(Underfull \\[vh]box \([^)]*\)) in paragraph at lines (\d+)--(\d+)$/
 const latexUnderfullBoxAlt = /^(Underfull \\[vh]box \([^)]*\)) detected at line (\d+)$/
 const latexUnderfullBoxOutput = /^(Underfull \\[vh]box \([^)]*\)) has occurred while \\output is active(?: \[(\d+)\])?/
+// TeX prints the content of the reported horizontal box in the next line. Vertical boxes have no such line.
+const hboxMessage = /^(?:Overfull|Underfull|Loose|Tight) \\hbox .* (?:at lines? \d+(?:--\d+)?|has occurred while \\output is active)$/
+// The next line is the text read so far, or directly the error if nothing was read.
+const runawayMessage = /^Runaway (?:argument|definition|preamble|text)\?$/
+const runawayText = /^(?!! |.*:\d+: )/
 const latexInfo = /^((?:(?:Class|Package|Module) \S*)|LaTeX(?: \S*)?|LaTeX3) (Info):\s+(.*?)(?: on(?: input)? line (\d+))?(\.|\?|)$/
 const latexWarn = /^((?:(?:Class|Package|Module) \S*)|LaTeX(?: \S*)?|LaTeX3) (Warning):\s+(.*?)(?: on(?: input)? line (\d+))?(\.|\?|)$/
 const latexPackageWarningExtraLines = /^\((.*)\)\s+(.*?)(?: +on input line (\d+))?(\.)?$/
@@ -32,6 +37,8 @@ const UNDEFINED_REFERENCE = /^LaTeX Warning: (Reference|Citation) `(.*?)' on pag
 // The regular expression is set up to include the 3 dots as an optional element, such that the capture group $2
 // always contains actual text that appears in the line.
 const messageLine = /^l\.\d+\s(\.\.\.)?(.*)$/
+// The next line is the rest of the source line, indented to the position of the error.
+const messageLineRest = /^(?:\s|$)/
 
 const texDiagnostics = vscode.languages.createDiagnosticCollection('LaTeX')
 
@@ -53,7 +60,7 @@ function showLog() {
 
 type ParserState = {
     searchEmptyLine: boolean,
-    insideBoxWarn: boolean,
+    quotedText: RegExp | undefined,
     insideError: boolean,
     currentResult: LogEntry,
     nested: number,
@@ -64,7 +71,7 @@ type ParserState = {
 function initParserState(rootFile: string): ParserState {
     return {
         searchEmptyLine: false,
-        insideBoxWarn: false,
+        quotedText: undefined,
         insideError: false,
         currentResult: { type: '', file: '', text: '', line: 1 },
         nested: 0,
@@ -109,9 +116,10 @@ function parseLine(line: string, state: ParserState) {
     }
     // Compose the current file
     const filename = path.resolve(path.dirname(state.rootFile), state.fileStack[state.fileStack.length - 1])
-    // Skip the first line after a box warning, this is just garbage
-    if (state.insideBoxWarn) {
-        state.insideBoxWarn = false
+    // Skip document text quoted in the log, its parentheses do not open or close files
+    const quotedText = state.quotedText
+    state.quotedText = undefined
+    if (quotedText?.test(line)) {
         return
     }
     // Append the read line, since we have a corresponding result in the matching
@@ -136,6 +144,7 @@ function parseLine(line: string, state: ParserState) {
                     // skip rest of error message (usually not useful)
                     state.searchEmptyLine = false
                     state.insideError = false
+                    state.quotedText = messageLineRest
                 } else {
                     state.currentResult.text = state.currentResult.text + '\n' + line
                 }
@@ -144,6 +153,15 @@ function parseLine(line: string, state: ParserState) {
             }
         }
         return
+    }
+    if (messageLine.test(line)) {
+        state.quotedText = messageLineRest
+        return
+    }
+    if (hboxMessage.test(line)) {
+        state.quotedText = /^/
+    } else if (runawayMessage.test(line)) {
+        state.quotedText = runawayText
     }
     for (const regexp of excludeRegexp) {
         if (line.match(regexp)) {
@@ -300,7 +318,10 @@ function parseBadBox(line: string, filename: string, state: ParserState, type?: 
                 line: 1,
                 text: result[2] ? `${result[1]} in page ${result[2]}` : result[1]
             }
-            parseLine(line.substring(result[0].length), state)
+            const rest = line.substring(result[0].length)
+            if (rest !== '') {
+                parseLine(rest, state)
+            }
         } else {
             state.currentResult = {
                 type: 'typesetting',
@@ -308,7 +329,6 @@ function parseBadBox(line: string, filename: string, state: ParserState, type?: 
                 line: parseInt(result[2], 10),
                 text: result[1]
             }
-            state.insideBoxWarn = true
             state.searchEmptyLine = false
         }
         return true
