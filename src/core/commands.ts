@@ -1,7 +1,7 @@
 import * as path from 'path'
 import * as vscode from 'vscode'
 import { lw } from '../lw'
-import { getSurroundingMacroRange, stripText } from '../utils/utils'
+import { getSurroundingMacroRange } from '../utils/utils'
 
 const logger = lw.log('Commander')
 
@@ -487,14 +487,6 @@ export async function checkCitations() {
             return
         }
     }
-}
-
-export async function devStripText() {
-    if (vscode.window.activeTextEditor === undefined) {
-        return
-    }
-    const content = stripText(vscode.window.activeTextEditor.document.getText())
-    return vscode.workspace.openTextDocument({content}).then(doc => vscode.window.showTextDocument(doc))
 }
 
 export function texdoc(packageName?: string) {

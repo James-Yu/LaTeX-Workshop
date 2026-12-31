@@ -44,9 +44,6 @@ function getLogger(...tags: string[]) {
         logError(message: string, error: unknown, stderr?: string) {
             logError(`${tagString} ${message}`, error, stderr)
         },
-        logUtensilsError(message: string, error: Error) {
-            logUtensilsError(`${tagString} ${message}`, error)
-        },
         logCompiler,
         clearCompilerMessage,
         showLog,
@@ -88,14 +85,6 @@ function applyPlaceholders(message: string) {
 
 function logCommand(message: string, command: string, args: string[] = []) {
     logTagless(`${message} The command is ${command}:${JSON.stringify(args)}.`)
-}
-
-function logUtensilsError(message: string, error: Error) {
-    let msg = `${message}: ${error.message}`
-    if ('location' in error) {
-        msg += ` Location context: ${JSON.stringify(error.location)} .`
-    }
-    logTagless(msg)
 }
 
 function logError(message: string, error: unknown, stderr?: string) {
