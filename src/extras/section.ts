@@ -135,9 +135,9 @@ function searchLevelUp(pos: vscode.Position, doc: vscode.TextDocument): MatchSec
     const pattern = '\\\\(' + levels.join('|') + ')\\*?(?:\\[.+?\\])?\\{.*?\\}'
     const regex = new RegExp(pattern)
     for (let i = pos.line; i >= 0; i -= 1) {
-        const res = content[i].match(regex)
+        const res = regex.exec(content[i])
         if (res) {
-            return {level: res[1], pos: new vscode.Position(i, 0), end: new vscode.Position(i, (res.index ?? 0) + res[0].length)}
+            return {level: res[1], pos: new vscode.Position(i, 0), end: new vscode.Position(i, res.index + res[0].length)}
         }
     }
     return
@@ -160,6 +160,8 @@ function searchLevelDown(remainlevels: string[], pos: vscode.Position, doc: vsco
     for (let i = 0; i < content.length; i += 1) {
         const res = content[i].match(regex)
         if (res) {
+            // A match on the line of the cursor (`i === 0`) ends the section right there, as the previous line is before the cursor.
+            // For a match further down, stop at the end of the line before it.
             return i === 0 ? pos.translate(0, res.index) : doc.lineAt(i + pos.line - 1).range.end
         }
     }
