@@ -356,6 +356,22 @@ describe(path.basename(__filename).split('.')[0] + ':', () => {
             lw.file.setTeXDirs(lw.root.file.path ?? '', undefined, 'auxfiles')
             assert.pathStrictEqual(await lw.file.getFlsPath(texPath), flsPath)
         })
+
+        it('should keep the dots in the file name', async () => {
+            const texPath = get.path(fixture, 'paper.v2.tex')
+            const flsPath = get.path(fixture, 'paper.v2.fls')
+
+            assert.pathStrictEqual(await lw.file.getFlsPath(texPath), flsPath)
+        })
+
+        it('should keep the dots in `latex.jobname`', async () => {
+            const texPath = get.path(fixture, 'main.tex')
+            const flsPath = get.path(fixture, 'output', 'paper.v3.fls')
+
+            set.config('latex.jobname', 'paper.v3')
+            set.config('latex.outDir', 'output')
+            assert.pathStrictEqual(await lw.file.getFlsPath(texPath), flsPath)
+        })
     })
 
     describe('lw.file.getBibPath', () => {
