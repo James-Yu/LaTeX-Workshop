@@ -91,6 +91,39 @@ describe(path.basename(__filename).split('.')[0] + ':', () => {
                 assert.strictEqual(statusCode, 400, origin)
             }
         })
+
+        it('should accept http and websocket requests from the remapped origin after asExternalUri changes the port', async () => {
+            // Simulate Remote-SSH remapping the forwarded port mid-session:
+            // getUrl() resolves asExternalUri to a different local port and updates
+            // state.validOriginUri. Both the http origin check and the WebSocket
+            // handshake must accept the remapped origin instead of the one resolved
+            // at server startup. Requests still arrive at the local listen port.
+            const localPort = lw.server.getPort()
+            const remappedPort = localPort + 1
+            const remappedOrigin = `http://127.0.0.1:${remappedPort}`
+            const asExternalUriStub = sinon.stub(vscode.env, 'asExternalUri').callsFake(
+                (uri: vscode.Uri) => Promise.resolve(vscode.Uri.parse(`http://127.0.0.1:${remappedPort}${uri.path}`, true))
+            )
+            try {
+                await lw.server.getUrl()
+                const res = await fetch(`http://127.0.0.1:${localPort}/latexworkshop.css`, {
+                    headers: {origin: remappedOrigin}
+                })
+                assert.strictEqual(res.status, 200, 'http origin check rejected the remapped origin')
+                const remappedWebsocket = new ws.WebSocket(`ws://127.0.0.1:${localPort}`, {origin: remappedOrigin})
+                await new Promise<void>((resolve, reject) => {
+                    remappedWebsocket.once('open', () => {
+                        remappedWebsocket.close()
+                        resolve()
+                    })
+                    remappedWebsocket.once('error', reject)
+                })
+            } finally {
+                asExternalUriStub.restore()
+                // Reset state.validOriginUri to the loopback origin for subsequent tests.
+                await lw.server.getUrl()
+            }
+        })
     })
 
     describe('lw.server->initialize', () => {
