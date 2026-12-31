@@ -19,46 +19,6 @@ export function escapeRegExp(str: string) {
 }
 
 /**
- * Strip text and comments from LaTeX, leaving only macros and environments.
- *
- * @param raw The raw LaTeX content as a string
- * @returns The stripped LaTeX macro barebone
- */
-export function stripText(raw: string): string {
-    const text = stripComments(raw)
-    // We first create an array of empty strings, each of which corresponds to
-    // one line in the original document.
-    const result = Array(text.split('\n').length).fill('')
-    // The following regex defines a LaTeX macro.
-    // We also consider a special case of verbatim "label={something}"
-    const macroReg = /(\\(?:[^a-zA-Z@]|[a-zA-Z@]+[*=']?)\s*)|(label={[^{}]+})/gm
-    let match
-    while ((match = macroReg.exec(text)) !== null) {
-        // Stores the complete macro, including arguments.
-        let matchedText = match[0]
-        // match[1]: macro, null on "label={something}"
-        // There is an (optional) argument after the macro. They can be many.
-        while (['{', '['].includes(text[macroReg.lastIndex])) {
-            const isCurly = text[macroReg.lastIndex] === '{'
-            const balanceStr = getLongestBalancedString(text.substring(macroReg.lastIndex), isCurly ? undefined : 'square')
-            if (balanceStr === undefined) { // \in[1, 2]
-                break
-            }
-            matchedText += isCurly ? `{${balanceStr}}` : `[${balanceStr}]`
-            macroReg.lastIndex += balanceStr.length + 2
-            // It's possible to have spaces between arguments. If so, skip them.
-            while (text[macroReg.lastIndex] === ' ' || text[macroReg.lastIndex] === '\t') {
-                macroReg.lastIndex++
-            }
-        }
-        const line = text.substring(0, match.index).split('\n').length - 1
-        // Append each line in the macro to the array.
-        matchedText.split('\n').forEach((content, index) => result[line+index] += content)
-    }
-    return result.join('\n')
-}
-
-/**
  * Remove comments
  *
  * @param text A string in which comments get removed.
