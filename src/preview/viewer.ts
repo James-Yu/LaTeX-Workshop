@@ -8,7 +8,7 @@ import type { SyncTeXRecordToPDF, SyncTeXRecordToPDFAll, ViewerMode } from '../t
 import * as manager from './viewer/pdfviewermanager'
 import { populate } from './viewer/pdfviewerpanel'
 
-import type { ClientRequest, PdfViewerParams, PdfViewerState } from '../../types/latex-workshop-protocol-types/index'
+import type { ClientRequest, PdfViewerParams } from '../../types/latex-workshop-protocol-types/index'
 import { Client } from './viewer/client'
 
 import { moveActiveEditor } from '../utils/webview'
@@ -17,7 +17,6 @@ const logger = lw.log('Viewer')
 
 export {
     getParams,
-    getViewerState,
     handler,
     isViewing,
     locate,
@@ -434,18 +433,4 @@ function showInvisibleWebviewPanel(pdfUri: vscode.Uri): boolean {
         }
     }
     return false
-}
-
-/**
- * !! Test only
- * Returns the state of the internal PDF viewer of `pdfFilePath`.
- *
- * @param pdfUri The path of a PDF file.
- */
-function getViewerState(pdfUri: vscode.Uri): (PdfViewerState | undefined)[] {
-    const panelSet = manager.getPanels(pdfUri)
-    if (!panelSet) {
-        return []
-    }
-    return Array.from(panelSet).map( e => e.state )
 }
