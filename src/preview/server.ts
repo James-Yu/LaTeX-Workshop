@@ -16,11 +16,8 @@ export {
 }
 
 class WsServer extends ws.Server {
-    private readonly validOrigin: string
-
-    constructor(server: http.Server, validOrigin: string) {
+    constructor(server: http.Server) {
         super({server})
-        this.validOrigin = validOrigin
     }
 
     //
@@ -29,19 +26,27 @@ class WsServer extends ws.Server {
     // - https://github.com/websockets/ws/blob/master/doc/ws.md#servershouldhandlerequest
     //
     shouldHandle(req: http.IncomingMessage): boolean {
-        if (!this.validOrigin.includes('127.0.0.1')) {
+        // Resolve the valid origin dynamically, matching checkHttpOrigin().
+        // `vscode.env.asExternalUri` may forward the server to a different local
+        // port later in the same session (e.g., Remote-SSH port remapping), and
+        // each `getUrl()` call updates `state.validOriginUri`. Caching the origin
+        // at construction time would reject WebSocket upgrades originating from
+        // the remapped port.
+        const validOrigin = getValidOrigin()
+        if (!validOrigin.includes('127.0.0.1')) {
             return true
         }
         const reqOrigin = req.headers['origin']
         if (
             reqOrigin === undefined ||
+            reqOrigin === validOrigin ||
             isLoopbackOrigin(reqOrigin) ||
             reqOrigin === getConfiguredExternalOrigin()
         ) {
             return true
         }
         logger.log(`Origin in WebSocket upgrade request is invalid: ${JSON.stringify(req.headers)}`)
-        logger.log(`Valid origin: ${this.validOrigin}`)
+        logger.log(`Valid origin: ${validOrigin}`)
         return false
     }
 
@@ -185,7 +190,7 @@ function initialize(hostname?: string): http.Server {
             const resolvedUri = await vscode.env.asExternalUri(vscode.Uri.parse(origUrl, true))
             getExternalUrlPrefix(resolvedUri)
             logger.log(`validOrigin is ${getValidOrigin()}`)
-            initializeWsServer(httpServer, getValidOrigin())
+            initializeWsServer(httpServer)
             if (initializeResolve) {
                 initializeResolve()
             }
@@ -199,11 +204,11 @@ function initialize(hostname?: string): http.Server {
     return httpServer
 }
 
-function initializeWsServer(httpServer: http.Server, validOrigin: string) {
+function initializeWsServer(httpServer: http.Server) {
     if (state.wsServer) {
         state.wsServer.close()
     }
-    state.wsServer = new WsServer(httpServer, validOrigin)
+    state.wsServer = new WsServer(httpServer)
     state.wsServer.on('connection', (websocket) => {
         websocket.on('message', (msg: string) => lw.viewer.handler(websocket, msg))
         websocket.on('error', (err) => logger.log(`Error on WebSocket connection. ${JSON.stringify(err)}`))
@@ -224,6 +229,7 @@ function checkHttpOrigin(req: http.IncomingMessage, response: http.ServerRespons
     const reqOrigin = req.headers['origin']
     if (
         reqOrigin === undefined ||
+        reqOrigin === validOrigin ||
         reqOrigin.startsWith('vscode-webview:') ||
         isLoopbackOrigin(reqOrigin) ||
         reqOrigin === getConfiguredExternalOrigin()
