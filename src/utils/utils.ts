@@ -19,15 +19,18 @@ export function escapeRegExp(str: string) {
 }
 
 /**
- * Remove comments
+ * Remove \verb macro and comments
  *
- * @param text A string in which comments get removed.
- * @return the input text with comments removed.
+ * @param text A string
+ * @return the input text with \verb macro and comments removed.
  * Note the number lines of the output matches the input
  */
-export function stripComments(text: string): string {
-    const reg = /(^|[^\\]|(?:(?<!\\)(?:\\\\)+))%(?![2-9A-F][0-9A-F]).*$/gm
-    return text.replace(reg, '$1')
+export function stripVerbAndComments(text: string): string {
+    // Strip `\verb` first, as `%` does not start a comment in it.
+    const regVerb = /\\verb\*?([^a-zA-Z0-9\s*]).*?\1/g
+    const content = text.replace(regVerb, m => ' '.repeat(m.length))
+    const regComment = /(^|[^\\]|(?:(?<!\\)(?:\\\\)+))%(?![2-9A-F][0-9A-F]).*$/gm
+    return content.replace(regComment, '$1')
 }
 
 /**
@@ -55,7 +58,7 @@ export function stripEnvironments(text: string, envs: string[]): string {
 }
 
 /**
- * Remove comments and verbatim content.
+ * Remove \verb macro, comments and verbatim content.
  * Note that the positions are preserved between the input and the output:
  *  - verbatim environments are replaced by as many empty lines
  *  - inline verbatim content is replaced by as many white spaces
@@ -64,10 +67,9 @@ export function stripEnvironments(text: string, envs: string[]): string {
  * @return the input text with comments and verbatim content removed.
  */
 export function stripCommentsAndVerbatim(text: string): string {
-    let content = stripComments(text)
-    content = content.replace(/\\verb\*?([^a-zA-Z0-9]).*?\1/g, m => ' '.repeat(m.length))
     const configuration = vscode.workspace.getConfiguration('latex-workshop')
     const verbatimEnvs = configuration.get('latex.verbatimEnvs') as string[]
+    const content = stripVerbAndComments(text)
     return stripEnvironments(content, verbatimEnvs)
 }
 

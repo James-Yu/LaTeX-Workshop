@@ -4,7 +4,7 @@ import { lw } from '../../lw'
 import type { CitationField, CitationItem, CompletionArgs, CompletionItem, CompletionProvider } from '../../types'
 import type { FileCache } from '../../types'
 
-import { stripComments, trimMultiLineString } from '../../utils/utils'
+import { stripCommentsAndVerbatim, trimMultiLineString } from '../../utils/utils'
 import { computeFilteringRange } from './completerutils'
 import { rankCitations } from './utils/citationrank'
 
@@ -396,7 +396,7 @@ function parse(cache: FileCache) {
 
 function parseContent(file: string, rawContent: string): CitationItem[] {
     // `stripComments` only cuts the end of lines, so positions are the same in `rawContent`
-    const content = stripComments(rawContent)
+    const content = stripCommentsAndVerbatim(rawContent)
     const rawLines = rawContent.split('\n')
     // `stripComments` keeps `%` before two hex digits, e.g., `%2024`, so skip lines starting with `%`
     const itemReg = /\\bibitem(?<!^\s*%.*)\s*(?=[[{])/gm

@@ -1,5 +1,5 @@
 import * as vscode from 'vscode'
-import { stripComments } from '../../utils/utils'
+import { stripVerbAndComments } from '../../utils/utils'
 
 export function getColor() {
     return (
@@ -10,7 +10,7 @@ export function getColor() {
 
 export function mathjaxify(tex: string, envname: string, opt = { stripLabel: true }): string {
     // remove TeX comments
-    let s = stripComments(tex)
+    let s = stripVerbAndComments(tex)
     // remove \label{...}
     if (opt.stripLabel) {
         s = s.replace(/\\label\{.*?\}/g, '')
