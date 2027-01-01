@@ -97,10 +97,6 @@ export type ClientRequest = {
     type: 'add_log',
     message: string
 } | {
-    type: 'copy',
-    content: string,
-    isMetaKey: boolean
-} | {
     type: 'synctex',
     line: number,
     column: number,

@@ -1,7 +1,6 @@
 import * as vscode from 'vscode'
 import ws from 'ws'
 import * as path from 'path'
-import * as os from 'os'
 import * as cs from 'cross-spawn'
 import { lw } from '../lw'
 import type { SyncTeXRecordToPDF, SyncTeXRecordToPDFAll, ViewerMode } from '../types'
@@ -305,13 +304,6 @@ function handler(websocket: ws, msg: string): void {
         }
         case 'add_log': {
             logger.log(`${data.message}`)
-            break
-        }
-        case 'copy': {
-            if ((data.isMetaKey && os.platform() === 'darwin') ||
-                (!data.isMetaKey && os.platform() !== 'darwin')) {
-                void vscode.env.clipboard.writeText(data.content as string)
-            }
             break
         }
         default: {
