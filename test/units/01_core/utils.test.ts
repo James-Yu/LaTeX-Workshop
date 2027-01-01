@@ -3,7 +3,7 @@ import * as path from 'path'
 import * as sinon from 'sinon'
 import { assert, get, mock, set } from '../utils'
 import { lw } from '../../../src/lw'
-import { getWorkingFolder, replaceArgumentPlaceholders } from '../../../src/utils/utils'
+import { getWorkingFolder, replaceArgumentPlaceholders, stripVerbAndComments } from '../../../src/utils/utils'
 
 describe(path.basename(__filename).split('.')[0] + ':', () => {
     const fixture = get.fixture(__filename)
@@ -213,5 +213,17 @@ describe(path.basename(__filename).split('.')[0] + ':', () => {
 				].join(';')
 			)
 		})
+	})
+})
+
+describe('lw.utils->stripVerbAndComments', () => {
+	it('should strip `\\verb` before comments', () => {
+		assert.strictEqual(stripVerbAndComments('\\verb|%| a % b'), ' '.repeat(8) + ' a ')
+		assert.strictEqual(stripVerbAndComments('a % \\verb|b| c'), 'a ')
+	})
+
+	it('should not treat white spaces or a star as the delimiter of `\\verb`', () => {
+		assert.strictEqual(stripVerbAndComments('\\let\\oldverb\\verb % a \\input{b}'), '\\let\\oldverb\\verb ')
+		assert.strictEqual(stripVerbAndComments('\\let\\oldverb\\verb* % see \\section*{A}'), '\\let\\oldverb\\verb* ')
 	})
 })
