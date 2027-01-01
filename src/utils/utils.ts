@@ -156,35 +156,6 @@ export function getSurroundingMacroRange(macro: string, position: vscode.Positio
     return
 }
 
-
-// export type MacroArgument = {
-//     arg: string, // The argument we are looking for
-//     index: number // the starting position of the argument
-// }
-
-/**
- * @param text a string starting with a macro call
- * @param nth the index of the argument to return
- */
-// export function getNthArgument(text: string, nth: number): MacroArgument | undefined {
-//     let arg: string = ''
-//     let index: number = 0 // start of the nth argument
-//     let offset: number = 0 // current offset of the new text to consider
-//     for (let i=0; i<nth; i++) {
-//         text = text.slice(offset)
-//         index += offset
-//         const start = text.indexOf('{')
-//         if (start === -1) {
-//             return
-//         }
-//         text = text.slice(start)
-//         index += start
-//         arg = getLongestBalancedString(text)
-//         offset = arg.length + 2 // 2 counts '{' and '}'
-//     }
-//     return {arg, index}
-// }
-
 /**
  * Resolve a relative file path to an absolute path using the prefixes `dirs`.
  *

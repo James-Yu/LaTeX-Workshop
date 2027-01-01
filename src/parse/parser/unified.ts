@@ -1,7 +1,5 @@
 import * as workerpool from 'workerpool'
 import type * as Ast from '@unified-latex/unified-latex-types'
-// import { getParser } from '@unified-latex/unified-latex-util-parse'
-// import { attachMacroArgs } from '@unified-latex/unified-latex-util-arguments'
 import { bibtexParser } from 'latex-utensils'
 
 // @ts-expect-error Load unified.js from /out/src/...

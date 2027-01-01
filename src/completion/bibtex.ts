@@ -71,7 +71,6 @@ export class BibProvider implements vscode.CompletionItemProvider {
         const entries: { [key: string]: string[] } = JSON.parse(fs.readFileSync(entriesFile, {encoding: 'utf8'})) as DataBibtexJsonType
         const optFields: { [key: string]: string[] } = JSON.parse(fs.readFileSync(optEntriesFile, {encoding: 'utf8'})) as DataBibtexOptionalJsonType
 
-        // const maxLengths: {[key: string]: number} = this.computeMaxLengths(entries, optFields)
         const entriesList: string[] = []
         this.entryItems.length = 0
         Object.keys(entries).forEach(entry => {
@@ -89,23 +88,6 @@ export class BibProvider implements vscode.CompletionItemProvider {
             this.optFieldItems[field] = this.fieldsToCompletion(item, this.bibtexFormatConfig)
         })
     }
-
-    // private computeMaxLengths(entries: {[key: string]: string[]}, optFields: {[key: string]: string[]}): {[key: string]: number} {
-    //     const maxLengths = Object.create(null) as { [key: string]: number }
-    //     Object.keys(entries).forEach(key => {
-    //         let maxFieldLength = 0
-    //         entries[key].forEach(field => {
-    //             maxFieldLength = Math.max(maxFieldLength, field.length)
-    //         })
-    //         if (key in optFields) {
-    //             optFields[key].forEach(field => {
-    //                 maxFieldLength = Math.max(maxFieldLength, field.length)
-    //             })
-    //         }
-    //         maxLengths[key] = maxFieldLength
-    //     })
-    //     return maxLengths
-    // }
 
     private entryToCompletion(itemName: string, itemFields: string[], config: ReturnType<typeof getBibtexFormatConfig>): vscode.CompletionItem {
         const suggestion: vscode.CompletionItem = new vscode.CompletionItem(itemName, vscode.CompletionItemKind.Snippet)

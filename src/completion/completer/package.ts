@@ -54,7 +54,6 @@ function load(packageName: string) {
             logger.log(`The intellisense file ${filePath} is obsolete.`)
             return
         }
-        // populatePackageData(packageData)
 
         data.packageDeps[packageName] = packageData.deps
         data.packageArgs[packageName] = packageData.args
@@ -93,20 +92,6 @@ function resolvePackageFile(packageName: string): string | undefined {
     }
     return
 }
-
-// function populatePackageData(packageData: PackageRaw): { macros: MacroObsolete[], envs: EnvObsolete[] } {
-//     Object.entries(packageData.macros).forEach(([key, cmd]) => {
-//         cmd.macro = key
-//         cmd.snippet = cmd.snippet || key
-//         cmd.keyvals = packageData.keyvals[cmd.keyvalindex ?? -1]
-//     })
-//     Object.entries(packageData.envs).forEach(([key, env]) => {
-//         env.detail = key
-//         env.name = env.name || key
-//         env.snippet = env.snippet || ''
-//         env.keyvals = packageData.keyvals[env.keyvalindex ?? -1]
-//     })
-// }
 
 function initialize(defaultPackages: {[key: string]: PackageItemEntry}) {
     Object.values(defaultPackages).forEach(item => {
