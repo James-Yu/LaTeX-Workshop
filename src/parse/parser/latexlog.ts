@@ -25,7 +25,6 @@ const biberWarn = /^Biber warning:.*WARN - I didn't find a database entry for '(
 // LaTeX Warning: Citation `also-nothing' on page 1 undefined on input line 12.
 const UNDEFINED_REFERENCE = /^LaTeX Warning: (Reference|Citation) `(.*?)' on page (?:\d+) undefined on input line (\d+).$/
 
-// const truncatedLine = /(.{77}[^\.](\w|\s|-|\\|\/))(\r\n|\n)/g
 // A line with an error message will start with an 'l' character followed by a line number and then a space.
 // After that it shows the line with the error but only up to the position of the error.
 // If the error comes very late in the line, the error output will start with 3 dots.

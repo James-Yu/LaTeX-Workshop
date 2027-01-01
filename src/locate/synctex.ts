@@ -134,53 +134,6 @@ function parseToPDFList(result: string): SyncTeXRecordToPDFAll[] {
 }
 
 /**
- * Parse the result of SyncTeX backward to TeX.
- *
- * This function takes the result of SyncTeX backward to TeX as a string and
- * parses it to extract input file, line number, and column number.
- *
- * @param result - The result string of SyncTeX backward to TeX.
- * @returns A SyncTeXRecordToTeX object containing input file, line number, and
- * column number.
- * @throws Error if there is a parsing error.
- */
-// function parseToTeX(result: string): SyncTeXRecordToTeX {
-//     const record = Object.create(null) as { input?: string, line?: number, column?: number }
-//     let started = false
-//     for (const line of result.split('\n')) {
-//         if (line.includes('SyncTeX result begin')) {
-//             started = true
-//             continue
-//         }
-//         if (line.includes('SyncTeX result end')) {
-//             break
-//         }
-//         if (!started) {
-//             continue
-//         }
-//         const pos = line.indexOf(':')
-//         if (pos < 0) {
-//             continue
-//         }
-//         const key = line.substring(0, pos).toLowerCase()
-//         if (key !== 'input' && key !== 'line' && key !== 'column' ) {
-//             continue
-//         }
-//         const value = line.substring(pos + 1)
-//         if (key === 'line' || key === 'column') {
-//             record[key] = Number(value)
-//             continue
-//         }
-//         record[key] = value
-//     }
-//     if (record.input !== undefined && record.line !== undefined && record.column !== undefined) {
-//         return { input: record.input, line: record.line, column: record.column }
-//     } else {
-//         throw(new Error('parse error when parsing the result of synctex backward.'))
-//     }
-// }
-
-/**
  * Locates the current cursor position in the TeX file editor.
  * @returns The current editor coordinates including line, column, and input file URI.
  */
@@ -401,71 +354,6 @@ function toPDFFromRef(args: {line: number, filePath: string}) {
 }
 
 /**
- * Call SyncTeX to TeX for a specific page and coordinates.
- *
- * This function calls the SyncTeX binary to retrieve TeX information for a
- * given page and coordinates in a PDF. It returns a promise resolving to a
- * SyncTeXRecordToTeX object.
- *
- * @param page - The page number in the PDF.
- * @param x - The x-coordinate on the page.
- * @param y - The y-coordinate on the page.
- * @param pdfPath - The path of the PDF file.
- * @returns A promise resolving to a SyncTeXRecordToTeX object.
- */
-// function callSyncTeXToTeX(page: number, x: number, y: number, pdfPath: string): Thenable<SyncTeXRecordToTeX> {
-//     const configuration = vscode.workspace.getConfiguration('latex-workshop')
-
-//     const docker = configuration.get('docker.enabled')
-//     const args = ['edit', '-o', `${page}:${x}:${y}:${docker ? path.basename(pdfPath): pdfPath}`]
-
-//     let command = configuration.get('synctex.path') as string
-//     if (docker) {
-//         logger.log('Use Docker to invoke the command.')
-//         if (process.platform === 'win32') {
-//             command = path.resolve(lw.extensionRoot, './scripts/synctex.bat')
-//         } else {
-//             command = path.resolve(lw.extensionRoot, './scripts/synctex')
-//             fs.chmodSync(command, 0o755)
-//         }
-//     }
-
-//     const logTag = docker ? 'Docker' : 'Legacy'
-//     logger.log(`Backward from ${pdfPath} at x=${x}, y=${y} on page ${page}.`)
-
-//     const proc = cs.spawn(command, args, {cwd: path.dirname(pdfPath)})
-//     proc.stdout.setEncoding('utf8')
-//     proc.stderr.setEncoding('utf8')
-
-//     let stdout = ''
-//     proc.stdout.on('data', newStdout => {
-//         stdout += newStdout
-//     })
-
-//     let stderr = ''
-//     proc.stderr.on('data', newStderr => {
-//         stderr += newStderr
-//     })
-
-
-//     return new Promise( (resolve, reject) => {
-//         proc.on('error', err => {
-//             logger.logError(`(${logTag}) Backward SyncTeX failed.`, err, stderr)
-//             reject()
-//         })
-//         proc.on('exit', exitCode => {
-//             if (exitCode !== 0) {
-//                 logger.logError(`(${logTag}) Backward SyncTeX failed.`, exitCode, stderr)
-//                 reject()
-//             } else {
-//                 const record = parseToTeX(stdout)
-//                 resolve(record)
-//             }
-//         })
-//     })
-// }
-
-/**
  * Execute backward SyncTeX to locate TeX source.
  *
  * This function performs a backward SyncTeX operation to locate the TeX source
@@ -493,16 +381,6 @@ async function computeToTeX(data: Extract<ClientRequest, {type: 'reverse_synctex
     let record: SyncTeXRecordToTeX
 
     // We only use synctex.js for backward sync as the binary cannot handle CJK encodings #4239.
-    //
-    // const configuration = vscode.workspace.getConfiguration('latex-workshop')
-    // const docker = configuration.get('docker.enabled')
-    // try {
-    //     record = await callSyncTeXToTeX(data.page, data.pos[0], data.pos[1], pdfUri)
-    //     if (docker && process.platform === 'win32') {
-    //         record.input = path.join(path.dirname(pdfUri), record.input.replace('/data/', ''))
-    //     }
-    // } catch {
-    // }
     try {
         logger.log(`Backward from ${pdfUri.toString(true)} at x=${data.pos[0]}, y=${data.pos[1]} on page ${data.page}.`)
         const temp = await syncTeXToTeX(data.page, data.pos[0], data.pos[1], pdfUri)
