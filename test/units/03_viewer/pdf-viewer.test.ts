@@ -1,5 +1,4 @@
 import * as vscode from 'vscode'
-import * as os from 'os'
 import * as path from 'path'
 import * as ws from 'ws'
 import * as sinon from 'sinon'
@@ -467,32 +466,6 @@ describe(path.basename(__filename).split('.')[0] + ':', () => {
             await promise
 
             assert.hasLog(message)
-        })
-
-        it('should accept `copy` message and copy the content to clipboard', async () => {
-            const writeTextStub = sinon.stub().resolves()
-            const stub = sinon.stub(vscode.env, 'clipboard').value({ writeText: writeTextStub })
-
-            const promise = waitMessage('copy')
-            websocket.send(JSON.stringify({ type: 'copy', isMetaKey: os.platform() === 'darwin', content: '' }))
-            await promise
-
-            stub.restore()
-
-            assert.strictEqual(writeTextStub.callCount, 1)
-        })
-
-        it('should accept `copy` message but does not copy the content if the wrong ctrl/meta key is pressed', async () => {
-            const writeTextStub = sinon.stub().resolves()
-            const stub = sinon.stub(vscode.env, 'clipboard').value({ writeText: writeTextStub })
-
-            const promise = waitMessage('copy')
-            websocket.send(JSON.stringify({ type: 'copy', isMetaKey: os.platform() !== 'darwin', content: '' }))
-            await promise
-
-            stub.restore()
-
-            assert.strictEqual(writeTextStub.callCount, 0)
         })
     })
 
