@@ -1,5 +1,30 @@
 # Change Log
 
+## [10.22.0] - 2027-01-03
+
+### Added
+- (#5068) Allow product icon themes to customize the LaTeX Workshop Activity Bar icon.
+- (#5086) Add the `%ACTIVE_FILE%` placeholder for the path of the file in the active text editor.
+  - It expands to an empty string when no text editor is active.
+
+### Changed
+- (#5085) Pass document text to `latexindent` via standard input. Existing `%TMPFILE%` arguments are ignored.
+  - Discard logs by default. Use `-g` to specify a log file or `-c` to specify a directory.
+
+### Fixed
+- (#5053) Show the LaTeX error message when compilation reports "No pages of output".
+- (#5054) Keep braces around BibTeX values that cannot be safely enclosed in double quotes.
+- (#5056) Preserve comments inside BibTeX entries when formatting.
+- (#5057) Preserve the star when closing a starred LaTeX environment.
+- (#5059) Recognize `\bibitem` entries with braces in optional labels, preserve `\verb` text and skip commented-out entries.
+- (#5060) Fix closing, navigating and selecting environments nested inside math delimiters.
+  - Toggle the enclosing display equation while preserving the cursor position.
+- (#5061) Reload PDF viewers when the VS Code color theme changes.
+- (#5064) Show color previews for `\definecolor` names containing hyphens or spaces.
+- (#5065) Preserve line numbers in multi-line LaTeX package messages.
+- (#5082) Avoid treating `%` inside `\verb` as the start of a comment.
+- (#5085) Prevent overlapping `latexindent` requests for the same document and keep formatting settings separate across documents.
+
 ## [10.21.1] - 2026-12-24
 
 ### Fixed
