@@ -3,7 +3,7 @@ import * as vscode from 'vscode'
 import { EventEmitter } from 'events'
 import type { ChildProcess } from 'child_process'
 import * as sinon from 'sinon'
-import { assert, mock, set, TextDocument, TextEditor } from '../utils'
+import { assert, mock, set, TextDocument } from '../utils'
 import { lw } from '../../../src/lw'
 import { texfmt } from '../../../src/lint/latex-formatter/tex-fmt'
 
@@ -11,8 +11,6 @@ import { texfmt } from '../../../src/lint/latex-formatter/tex-fmt'
 type Latexindent = typeof import('../../../src/lint/latex-formatter/latexindent').latexindent
 type FakeFs = {
     __esModule: true,
-    writeFileSync: sinon.SinonStub,
-    unlinkSync: sinon.SinonStub,
     chmodSync: sinon.SinonStub,
     existsSync: sinon.SinonStub
 }
@@ -73,7 +71,7 @@ describe(path.basename(__filename).split('.')[0] + ':', () => {
         process.stdinEnd = sinon.stub()
         process.kill = sinon.stub()
         process.stdin = withStdin
-            ? { write: process.stdinWrite, end: process.stdinEnd } as unknown as NonNullable<ChildProcess['stdin']>
+            ? Object.assign(new EventEmitter(), { write: process.stdinWrite, end: process.stdinEnd }) as unknown as NonNullable<ChildProcess['stdin']>
             : null
         return process
     }
@@ -90,8 +88,6 @@ describe(path.basename(__filename).split('.')[0] + ':', () => {
 
     describe('latexindent', () => {
         let spawnStub: sinon.SinonStub | undefined
-        let writeStub: sinon.SinonStub
-        let unlinkStub: sinon.SinonStub
         let chmodStub: sinon.SinonStub
         let existsStub: sinon.SinonStub
         let latexindent: Latexindent
@@ -100,8 +96,6 @@ describe(path.basename(__filename).split('.')[0] + ':', () => {
         beforeEach(() => {
             const fakeFs: FakeFs = {
                 __esModule: true,
-                writeFileSync: sinon.stub(),
-                unlinkSync: sinon.stub(),
                 chmodSync: sinon.stub(),
                 existsSync: sinon.stub().returns(false)
             }
@@ -113,8 +107,6 @@ describe(path.basename(__filename).split('.')[0] + ':', () => {
             lw.root.file.path = '/tmp/root.tex'
             lw.file.tmpDirPath = '/tmp'
             spawnStub = sinon.stub(lw.external, 'spawn')
-            writeStub = fakeFs.writeFileSync
-            unlinkStub = fakeFs.unlinkSync
             chmodStub = fakeFs.chmodSync
             existsStub = fakeFs.existsSync
             activeStubs = []
@@ -125,17 +117,14 @@ describe(path.basename(__filename).split('.')[0] + ':', () => {
             activeStubs.forEach(stub => stub.restore())
         })
 
-        it('should use Docker latexindent and substitute temporary-file and indent placeholders', async () => {
+        it('should pipe the full document to Docker and replace the legacy input argument', async () => {
             set.config('docker.enabled', true)
-            set.config('formatting.latexindent.args', ['--file=%TMPFILE%', '--indent=%INDENT%', '--root=%TEX%'])
-            const document = makeDocument('/tmp/project/main.tex', '  first\nsecond')
-            const editorStub = mock.activeTextEditor('/tmp/project/main.tex', document.content)
-            activeStubs.push(editorStub)
-            ;(vscode.window.activeTextEditor as TextEditor).options = { insertSpaces: true, tabSize: 2 }
+            set.config('formatting.latexindent.args', ['%TMPFILE%', '--indent=%INDENT%', '--root=%TEX%'])
+            const document = makeDocument('/tmp/project/main.tex', '  中文\nsecond\n')
             const worker = makeProcess()
             spawnStub?.returns(worker)
 
-            const pending = latexindent.formatDocument(document)
+            const pending = latexindent.formatDocument(document, undefined, { insertSpaces: true, tabSize: 2 })
             await tick()
             worker.stdoutEmitter.emit('data', Buffer.from('formatted'))
             worker.stderrEmitter.emit('data', 'diagnostic')
@@ -143,12 +132,25 @@ describe(path.basename(__filename).split('.')[0] + ':', () => {
             const edit = await pending
 
             assert.strictEqual(chmodStub.callCount, globalThis.process.platform === 'win32' ? 0 : 1)
-            assert.strictEqual(writeStub.firstCall.args[1], document.content)
-            assert.ok((spawnStub!.firstCall.args[1] as string[]).some(arg => arg.includes('__latexindent_temp_main.tex')))
-            assert.ok((spawnStub!.firstCall.args[1] as string[]).some(arg => arg.includes('  ')))
-            assert.ok(!(spawnStub!.firstCall.args[1] as string[]).some(arg => arg.includes('%TMPFILE%')))
+            assert.ok(worker.stdinEnd.calledOnceWithExactly(document.content))
+            const args = spawnStub!.firstCall.args[1] as string[]
+            assert.deepStrictEqual(args.slice(0, 4), ['-c', '/dev/', '-g', 'null'])
+            assert.strictEqual(args.at(-1), '-')
+            assert.ok(args.includes('--indent=  '))
+            assert.ok(!args.includes('%TMPFILE%'))
             assert.strictEqual(edit?.newText, 'formatted')
-            assert.ok(vscode.window.activeTextEditor)
+        })
+
+        it('should place default log options before the legacy end-of-options marker', async () => {
+            set.config('docker.enabled', true)
+            set.config('formatting.latexindent.args', ['-l=local.yaml', '--', '%TMPFILE%'])
+            const worker = makeProcess()
+            spawnStub?.returns(worker)
+            const pending = latexindent.formatDocument(makeDocument('/tmp/main.tex', 'content'))
+            await tick()
+            assert.deepStrictEqual(spawnStub?.firstCall.args[1], ['-c', '/dev/', '-g', 'null', '-l=local.yaml', '--', '-'])
+            worker.emit('close', 0)
+            await pending
         })
 
         it('should use the Windows Docker launcher without chmod', async () => {
@@ -157,8 +159,6 @@ describe(path.basename(__filename).split('.')[0] + ':', () => {
             activeStubs.push(platformStub)
             set.config('docker.enabled', true)
             spawnStub?.returns(processStub)
-            const activeStub = mock.activeTextEditor('/tmp/main.tex', 'content')
-            activeStubs.push(activeStub)
 
             const pending = latexindent.formatDocument(makeDocument('/tmp/main.tex', 'content'))
             await tick()
@@ -166,8 +166,23 @@ describe(path.basename(__filename).split('.')[0] + ':', () => {
             processStub.emit('close', 0)
 
             assert.strictEqual((await pending)?.newText, 'formatted')
+            assert.deepStrictEqual(spawnStub?.firstCall.args[1], ['-c', '/dev/', '-g', 'null', '-'])
             assert.strictEqual(chmodStub.callCount, 0)
             assert.ok(String(spawnStub!.firstCall.args[0]).endsWith('latexindent.bat'))
+        })
+
+        it('should place the NUL log option before -- on native Windows', async () => {
+            set.config('formatting.latexindent.args', ['--', '%TMPFILE%'])
+            activeStubs.push(sinon.stub(process, 'platform').value('win32'))
+            set.config('formatting.latexindent.path', '/tmp/bin/latexindent')
+            existsStub.returns(true)
+            const worker = makeProcess()
+            spawnStub?.returns(worker)
+            const pending = latexindent.formatDocument(makeDocument('/tmp/main.tex', 'content'))
+            await tick()
+            assert.deepStrictEqual(spawnStub?.firstCall.args[1], ['-g', 'NUL', '--', '-'])
+            worker.emit('close', 0)
+            await pending
         })
 
         it('should retry latexindent with the platform extension after the first path check fails', async () => {
@@ -178,15 +193,13 @@ describe(path.basename(__filename).split('.')[0] + ':', () => {
             spawnStub?.onSecondCall().returns(retryChecker)
             spawnStub?.onThirdCall().returns(worker)
             const document = makeDocument('/tmp/main.tex', 'content')
-            const activeStub = mock.activeTextEditor('/tmp/main.tex', 'content')
-            activeStubs.push(activeStub)
-            ;(vscode.window.activeTextEditor as TextEditor).options = { insertSpaces: false, tabSize: 4 }
 
             const pending = latexindent.formatDocument(document)
             await tick()
             checker.stderrEmitter.emit('data', 'not found')
             checker.stdoutEmitter.emit('data', 'which output')
             checker.emit('close', 1)
+            await tick()
             retryChecker.stdoutEmitter.emit('data', 'found')
             retryChecker.emit('close', 0)
             await tick()
@@ -207,6 +220,7 @@ describe(path.basename(__filename).split('.')[0] + ':', () => {
             const pending = latexindent.formatDocument(makeDocument('/tmp/main.tex', 'content'))
             await tick()
             checker.emit('close', 1)
+            await tick()
             retryChecker.stderrEmitter.emit('data', 'still missing')
             retryChecker.emit('close', 2)
 
@@ -214,14 +228,66 @@ describe(path.basename(__filename).split('.')[0] + ':', () => {
             assert.strictEqual(spawnStub?.callCount, 2)
         })
 
-        it('should accept an existing absolute latexindent path', async () => {
+        it('should stop when the path checker cannot start', async () => {
+            const checker = makeProcess(false)
+            spawnStub?.returns(checker)
+            const pending = latexindent.formatDocument(makeDocument('/tmp/main.tex', 'content'))
+            checker.emit('error', new Error('missing checker'))
+            checker.emit('close', -1)
+            assert.strictEqual(await pending, undefined)
+            assert.strictEqual(spawnStub?.callCount, 1)
+        })
+
+        it('should isolate arguments and commands across concurrent documents', async () => {
+            const checker = makeProcess(false)
+            const docker = makeProcess()
+            const local = makeProcess()
+            spawnStub?.onFirstCall().returns(checker)
+            spawnStub?.onSecondCall().returns(docker)
+            spawnStub?.onThirdCall().returns(local)
+
+            set.config('formatting.latexindent.args', ['-l=%DIR%/local.yaml', '%INDENT%'])
+            const first = latexindent.formatDocument(makeDocument('/tmp/main.tex', 'first'), undefined, { insertSpaces: false, tabSize: 4 })
+            lw.root.file.path = '/other/root.tex'
+            set.config('docker.enabled', true)
+            set.config('formatting.latexindent.args', ['-l=docker.yaml', '%INDENT%'])
+            const second = latexindent.formatDocument(makeDocument('/tmp/other.tex', 'second'), undefined, { insertSpaces: true, tabSize: 3 })
+            await tick()
+            checker.emit('close', 0)
+            await tick()
+
+            assert.ok(String(spawnStub?.secondCall.args[0]).includes('scripts'))
+            assert.deepStrictEqual((spawnStub!.secondCall.args[1] as string[]).slice(-3), ['-l=docker.yaml', '   ', '-'])
+            assert.strictEqual(spawnStub?.thirdCall.args[0], 'latexindent')
+            assert.deepStrictEqual((spawnStub!.thirdCall.args[1] as string[]).slice(-3), ['-l=/tmp/local.yaml', '\\t', '-'])
+            local.emit('close', 0)
+            docker.emit('close', 0)
+            await Promise.all([first, second])
+        })
+
+        it('should expand root placeholders before the path check completes', async () => {
+            set.config('formatting.latexindent.args', ['-l=%DIR%/local.yaml'])
+            lw.root.file.path = '/project/root.tex'
+            const checker = makeProcess(false)
+            const worker = makeProcess()
+            spawnStub?.onFirstCall().returns(checker)
+            spawnStub?.onSecondCall().returns(worker)
+            const pending = latexindent.formatDocument(makeDocument('/project/sub/main.tex', 'text'))
+            lw.root.file.path = '/other/root.tex'
+            checker.emit('close', 0)
+            await tick()
+            assert.strictEqual((spawnStub!.secondCall.args[1] as string[]).at(-2), '-l=/project/local.yaml')
+            worker.emit('close', 0)
+            await pending
+        })
+
+        it('should format with an absolute path even without an active editor', async () => {
+            activeStubs.push(sinon.stub(vscode.window, 'activeTextEditor').value(undefined))
             set.config('formatting.latexindent.path', '/tmp/bin/latexindent')
             existsStub.returns(true)
             const process = makeProcess()
             spawnStub?.returns(process)
             const document = makeDocument('/tmp/main.tex', 'content')
-            const activeStub = mock.activeTextEditor('/tmp/main.tex', 'content')
-            activeStubs.push(activeStub)
 
             const pending = latexindent.formatDocument(document)
             await tick()
@@ -229,6 +295,7 @@ describe(path.basename(__filename).split('.')[0] + ':', () => {
             process.emit('close', 0)
 
             assert.strictEqual((await pending)?.newText, 'formatted')
+            assert.deepStrictEqual(spawnStub?.firstCall.args[1], globalThis.process.platform === 'win32' ? ['-g', 'NUL', '-'] : ['-c', '/dev/', '-g', 'null', '-'])
             assert.strictEqual(spawnStub?.firstCall.args[0], '/tmp/bin/latexindent')
         })
 
@@ -243,15 +310,12 @@ describe(path.basename(__filename).split('.')[0] + ':', () => {
             set.config('docker.enabled', false)
             set.config('formatting.latexindent.path', '/tmp/bin/latexindent')
             existsStub.returns(true)
-            set.config('formatting.latexindent.args', ['%TMPFILE%', '%INDENT%'])
+            set.config('formatting.latexindent.args', ['%INDENT%'])
             lw.root.file.path = undefined
             const process = makeProcess()
             spawnStub?.returns(process)
             const document = makeDocument('/tmp/main.tex', 'first\nsecond')
             const range = new vscode.Range(1, 0, 1, 6)
-            const activeStub = mock.activeTextEditor('/tmp/main.tex', document.content)
-            activeStubs.push(activeStub)
-            ;(vscode.window.activeTextEditor as TextEditor).options = { insertSpaces: true, tabSize: 0 }
 
             const pending = latexindent.formatDocument(document, range)
             await tick()
@@ -262,20 +326,19 @@ describe(path.basename(__filename).split('.')[0] + ':', () => {
             assert.deepStrictEqual(edit?.range, range)
             assert.strictEqual(edit?.newText, 'range formatted')
             assert.ok((spawnStub!.firstCall.args[1] as string[]).some(arg => arg === '    '))
-            assert.strictEqual(writeStub.firstCall.args[1], 'second')
+            assert.ok(process.stdinEnd.calledOnceWithExactly('second'))
         })
 
-        it('should log formatter errors, nonzero exits, and empty output while cleaning temporary files', async () => {
+        it('should discard output after spawn errors, nonzero exits or empty output', async () => {
             set.config('formatting.latexindent.path', '/tmp/bin/latexindent')
             existsStub.returns(true)
-            const activeStub = mock.activeTextEditor('/tmp/main.tex', 'content')
-            activeStubs.push(activeStub)
             const errorProcess = makeProcess()
             spawnStub?.returns(errorProcess)
             const errorPending = latexindent.formatDocument(makeDocument('/tmp/main.tex', 'content'))
             await tick()
             errorProcess.stderrEmitter.emit('data', Buffer.from('error output'))
             errorProcess.emit('error', new Error('spawn failed'))
+            errorProcess.emit('close', -1)
             assert.strictEqual(await errorPending, undefined)
 
             const exitProcess = makeProcess()
@@ -293,64 +356,80 @@ describe(path.basename(__filename).split('.')[0] + ':', () => {
             await tick()
             emptyProcess.emit('close', 0)
             assert.strictEqual(await emptyPending, undefined)
-            assert.ok(unlinkStub.callCount >= 3)
         })
 
-        it('should log when a temporary file cannot be removed', async () => {
+        it('should retain the lock until close and discard partial output after a stdin error', async () => {
             set.config('formatting.latexindent.path', '/tmp/bin/latexindent')
             existsStub.returns(true)
-            const activeStub = mock.activeTextEditor('/tmp/main.tex', 'content')
-            activeStubs.push(activeStub)
-            unlinkStub.throws(new Error('cannot remove'))
-            const process = makeProcess()
-            spawnStub?.returns(process)
-            const pending = latexindent.formatDocument(makeDocument('/tmp/main.tex', 'content'))
+            const worker = makeProcess()
+            spawnStub?.returns(worker)
+            const document = makeDocument('/tmp/main.tex', 'content')
+            const pending = latexindent.formatDocument(document)
             await tick()
-            process.emit('close', 0)
-
+            worker.stdin?.emit('error', new Error('EPIPE'))
+            worker.stdoutEmitter.emit('data', 'partial')
+            await tick()
+            assert.strictEqual(await latexindent.formatDocument(document), null)
+            assert.strictEqual(spawnStub?.callCount, 1)
+            worker.emit('close', 0)
             assert.strictEqual(await pending, undefined)
-            assert.hasLog('Error when removing temporary file')
+            assert.hasLog('Formatting failed: EPIPE')
         })
 
-        it('should log when a second formatting request arrives while the first is running', async () => {
+        it('should keep explicit log settings and pass a single trailing stdin marker', async () => {
+            set.config('formatting.latexindent.path', '/tmp/bin/latexindent')
+            existsStub.returns(true)
+            for (const args of [
+                ['-c', './'], ['-g', 'custom.log'], ['--logfile=custom.log'], ['--cruft=./'],
+                ['--LOGFILE=custom.log'], ['--log=short.log'], ['--cru=out'], ['--CR', 'out']
+            ]) {
+                set.config('formatting.latexindent.args', [...args, '-', '-l=local.yaml'])
+                const worker = makeProcess()
+                spawnStub?.returns(worker)
+                const pending = latexindent.formatDocument(makeDocument('/tmp/main.tex', 'content'))
+                await tick()
+                assert.deepStrictEqual(spawnStub?.lastCall.args[1], [...args, '-l=local.yaml', '-'])
+                worker.emit('close', 0)
+                await pending
+            }
+        })
+
+        it('should skip overlapping ranges of the same document and allow a later request', async () => {
             set.config('formatting.latexindent.path', '/tmp/bin/latexindent')
             existsStub.returns(true)
             const firstProcess = makeProcess()
             const secondProcess = makeProcess()
             spawnStub?.onFirstCall().returns(firstProcess)
             spawnStub?.onSecondCall().returns(secondProcess)
-            const activeStub = mock.activeTextEditor('/tmp/main.tex', 'content')
-            activeStubs.push(activeStub)
-            const firstPending = latexindent.formatDocument(makeDocument('/tmp/main.tex', 'content'))
+            const document = makeDocument('/tmp/main.tex', 'content')
+            const firstPending = latexindent.formatDocument(document)
+            const range = new vscode.Range(0, 0, 0, 3)
+            assert.strictEqual(await latexindent.formatDocument(document, range), null)
             await tick()
-            const secondPending = latexindent.formatDocument(makeDocument('/tmp/main.tex', 'content'))
+            assert.strictEqual(await latexindent.formatDocument(makeDocument('/tmp/main.tex', 'content')), null)
+            assert.strictEqual(spawnStub?.callCount, 1)
             firstProcess.stdoutEmitter.emit('data', 'first')
             firstProcess.emit('close', 0)
+            assert.strictEqual((await firstPending)?.newText, 'first')
+
+            const secondPending = latexindent.formatDocument(document, range)
+            await tick()
             secondProcess.stdoutEmitter.emit('data', 'second')
             secondProcess.emit('close', 0)
-
-            assert.strictEqual((await firstPending)?.newText, 'first')
             assert.strictEqual((await secondPending)?.newText, 'second')
-            assert.hasLog('Formatting in progress. Aborted.')
         })
 
-        it('should return an unresolved formatting request when there is no active editor', async () => {
+        it('should release the document after a failed path check', async () => {
             set.config('formatting.latexindent.path', '/tmp/bin/latexindent')
-            existsStub.returns(true)
-            const activeStub = sinon.stub(vscode.window, 'activeTextEditor').value(undefined)
-            activeStubs.push(activeStub)
-            const pending = latexindent.formatDocument(makeDocument('/tmp/main.tex', 'content'))
-            await tick()
-
-            assert.hasLog('Exit formatting. The active textEditor is undefined.')
-            void pending
+            const document = makeDocument('/tmp/main.tex', 'content')
+            assert.strictEqual(await latexindent.formatDocument(document), undefined)
+            assert.strictEqual(await latexindent.formatDocument(document), undefined)
+            assert.strictEqual(existsStub.callCount, 2)
         })
 
         it('should stop when the current platform has no latexindent metadata', async () => {
             const unknownPlatformLatexindent = loadLatexindent({
                 __esModule: true,
-                writeFileSync: sinon.stub(),
-                unlinkSync: sinon.stub(),
                 chmodSync: sinon.stub(),
                 existsSync: sinon.stub().returns(false)
             }, 'freebsd')
@@ -418,6 +497,7 @@ describe(path.basename(__filename).split('.')[0] + ':', () => {
             spawnStub.returns(errorProcess)
             const errorPending = texfmt.formatDocument(makeDocument('/tmp/main.tex', 'content'))
             errorProcess.emit('error', new Error('not found'))
+            errorProcess.emit('close', -1)
             assert.strictEqual(await errorPending, undefined)
 
             const exitProcess = makeProcess()

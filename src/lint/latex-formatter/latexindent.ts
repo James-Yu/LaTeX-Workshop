@@ -18,140 +18,95 @@ const currentOs = [
     { name: 'darwin', fileExt: '.pl', checker: 'which' }
 ].find(system => system.name === os.platform())
 
-let formatter: string = ''
-let formatterArgs: string[] = []
-let formatting: boolean = false
+const formatting = new Set<string>()
 
-lw.onConfigChange('formatting.latexindent.path', () => formatter = '')
-
-async function formatDocument(document: vscode.TextDocument, range?: vscode.Range): Promise<vscode.TextEdit | undefined> {
-    if (formatting) {
-        logger.log('Formatting in progress. Aborted.')
+async function formatDocument(document: vscode.TextDocument, range?: vscode.Range, options?: vscode.FormattingOptions): Promise<vscode.TextEdit | null | undefined> {
+    const key = document.uri.toString()
+    if (formatting.has(key)) {
+        logger.log(`Formatting already in progress for ${document.fileName}.`)
+        return null
     }
-    formatting = true
-    const configuration = vscode.workspace.getConfiguration('latex-workshop', document.uri)
-    const pathMeta = configuration.get('formatting.latexindent.path') as string
-    formatterArgs = configuration.get('formatting.latexindent.args') as string[]
-    logger.log('Start formatting with latexindent.')
+    formatting.add(key)
     try {
-        if (formatter === '') {
-            formatter = pathMeta
-            const latexindentPresent = await checkPath()
-            if (!latexindentPresent) {
-                formatter = ''
-                logger.log(`Can not find ${formatter} in PATH: ${process.env.PATH}`)
-                void logger.showErrorMessage('Can not find latexindent in PATH.')
-                return undefined
+        const configuration = vscode.workspace.getConfiguration('latex-workshop', document.uri)
+        const command = configuration.get('formatting.latexindent.path') as string
+        const formatterArgs = configuration.get('formatting.latexindent.args') as string[]
+        const useDocker = configuration.get('docker.enabled') as boolean
+        const indent = options?.insertSpaces === false ? '\\t' : ' '.repeat(options?.tabSize ?? 4)
+        const rootFile = lw.root.file.path || document.fileName
+        const replace = replaceArgumentPlaceholders(rootFile, lw.file.tmpDirPath)
+        const args = formatterArgs
+            // Older settings use %TMPFILE% as the input file. Drop it and any existing '-' so we can append one stdin marker last.
+            .filter(arg => arg !== '%TMPFILE%' && arg !== '-')
+            .map(arg => replace(arg).replace(/%INDENT%/g, indent))
+
+        // latexindent prefixes even absolute log names with its cruft directory (default '.').
+        if (!args.some(arg => /^-{1,2}(g|log|logf|logfi|logfil|logfile|c|cr|cru|cruf|cruft)(=|$)/i.test(arg))) {
+            if (process.platform === 'win32' && !useDocker) {
+                args.unshift('-g', 'NUL')
+            } else {
+                args.unshift('-c', '/dev/', '-g', 'null')
             }
         }
-        const edit = await format(document, range)
-        return edit
+        args.push('-')
+
+        logger.log('Start formatting with latexindent.')
+        const formatter = await resolveFormatter(command, useDocker)
+        if (!formatter) {
+            logger.log(`Can not find ${command} in PATH: ${process.env.PATH}`)
+            void logger.showErrorMessage('Can not find latexindent in PATH.')
+            return undefined
+        }
+        return await format(document, formatter, args, range)
     } finally {
-        formatting = false
+        formatting.delete(key)
     }
 }
 
-
-function checkPath(): Thenable<boolean> {
-    const configuration = vscode.workspace.getConfiguration('latex-workshop')
-    const useDocker = configuration.get('docker.enabled') as boolean
+async function resolveFormatter(command: string, useDocker: boolean): Promise<string | undefined> {
     if (useDocker) {
         logger.log('Use Docker to invoke the command.')
         if (process.platform === 'win32') {
-            formatter = path.resolve(lw.extensionRoot, './scripts/latexindent.bat')
-        } else {
-            formatter = path.resolve(lw.extensionRoot, './scripts/latexindent')
-            fs.chmodSync(formatter, 0o755)
+            return path.resolve(lw.extensionRoot, './scripts/latexindent.bat')
         }
-        return Promise.resolve(true)
+        const script = path.resolve(lw.extensionRoot, './scripts/latexindent')
+        fs.chmodSync(script, 0o755)
+        return script
     }
 
-    if (path.isAbsolute(formatter)) {
-        if (fs.existsSync(formatter)) {
-            return Promise.resolve(true)
-        } else {
-            logger.log(`The path of latexindent is absolute and not found: ${formatter}`)
-            return Promise.resolve(false)
-        }
+    if (path.isAbsolute(command)) {
+        return fs.existsSync(command) ? command : undefined
     }
-
     if (!currentOs) {
         logger.log('The current platform is undefined.')
-        return Promise.resolve(false)
+        return undefined
     }
-    const checker = currentOs.checker
-    const fileExt = currentOs.fileExt
 
-    const checkFormatter = (resolve: (value: boolean) => void, isFirstTry: boolean = true) => {
-        const check = lw.external.spawn(checker, [formatter], {})
-        let stdout: string = ''
-        let stderr: string = ''
-        check.stdout?.setEncoding('utf8')
-        check.stderr?.setEncoding('utf8')
-        check.stdout?.on('data', d => { stdout += d})
-        check.stderr?.on('data', d => { stderr += d})
-        check.on('close', code => {
-            if (code && isFirstTry) {
-                logger.log(`Error when checking latexindent: ${stderr}`)
-                formatter += fileExt
-                logger.log(`Checking latexindent: ${checker} ${formatter}`)
-                checkFormatter(resolve, false)
-            } else if (code) {
-                logger.log(`Error when checking latexindent: ${stderr}`)
-                resolve(false)
-            } else {
-                logger.log(`Checking latexindent is ok: ${stdout.trim()}`)
-                resolve(true)
-            }
+    const { checker, fileExt } = currentOs
+    for (const candidate of [command, command + fileExt]) {
+        logger.log(`Checking latexindent: ${checker} ${candidate}`)
+        const code = await new Promise<number | null>(resolve => {
+            const check = lw.external.spawn(checker, [candidate], { stdio: 'ignore' })
+            check.on('error', err => {
+                logger.logError(`Failed to run ${checker}`, err)
+                resolve(null)
+            })
+            check.on('close', resolve)
         })
+        if (code === 0) {
+            return candidate
+        }
+        if (code === null) {
+            break
+        }
     }
-
-    return new Promise((resolve, _) => {
-        logger.log(`Checking latexindent: ${checker} ${formatter}`)
-        checkFormatter(resolve)
-    })
+    return undefined
 }
 
-function format(document: vscode.TextDocument, range?: vscode.Range): Thenable<vscode.TextEdit | undefined> {
-    return new Promise((resolve, _reject) => {
-        const configuration = vscode.workspace.getConfiguration('latex-workshop')
-        const useDocker = configuration.get('docker.enabled') as boolean
-
-        if (!vscode.window.activeTextEditor) {
-            logger.log('Exit formatting. The active textEditor is undefined.')
-            return
-        }
-        const options = vscode.window.activeTextEditor.options
-        const tabSize = options.tabSize ? +options.tabSize : 4
-        const useSpaces = options.insertSpaces
-
-        const indent = useSpaces ? ' '.repeat(tabSize): '\\t'
-
+function format(document: vscode.TextDocument, formatter: string, args: string[], range?: vscode.Range): Thenable<vscode.TextEdit | undefined> {
+    return new Promise(resolve => {
         const documentDirectory = path.dirname(document.fileName)
-
-        // The version of latexindent shipped with current latex distributions doesn't support piping in the data using stdin, support was
-        // only added on 2018-01-13 with version 3.4 so we have to create a temporary file
         const textToFormat = document.getText(range)
-        const temporaryFile = documentDirectory + path.sep + '__latexindent_temp_' + path.basename(document.fileName)
-        fs.writeFileSync(temporaryFile, textToFormat)
-
-        const removeTemporaryFiles = () => {
-            try {
-                fs.unlinkSync(temporaryFile)
-                fs.unlinkSync(documentDirectory + path.sep + 'indent.log')
-            } catch (err) {
-                logger.logError('Error when removing temporary file', err)
-            }
-        }
-
-        // generate command line arguments
-        const rootFile = lw.root.file.path || document.fileName
-        const args = formatterArgs.map(arg => { return replaceArgumentPlaceholders(rootFile, lw.file.tmpDirPath)(arg)
-            // ts specific tokens
-            .replace(/%TMPFILE%/g, useDocker ? path.basename(temporaryFile) : temporaryFile.split(path.sep).join('/'))
-            .replace(/%INDENT%/g, indent)
-        })
-
         logger.logCommand('Formatting LaTeX.', formatter, args)
         const worker = lw.external.spawn(formatter, args, { stdio: 'pipe', cwd: documentDirectory })
         // handle stdout/stderr
@@ -163,18 +118,13 @@ function format(document: vscode.TextDocument, range?: vscode.Range): Thenable<v
         worker.stderr?.on('data', (chunk: Buffer | string) => {
             stderrBuffer.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk))
         })
-        worker.on('error', err => {
-            removeTemporaryFiles()
-            void logger.showErrorMessage('Formatting failed. Please refer to LaTeX Workshop Output for details.')
-            logger.log(`Formatting failed: ${err.message}`)
-            logger.log(`stderr: ${Buffer.concat(stderrBuffer).toString()}`)
-            resolve(undefined)
-        })
+        let failure: Error | undefined
+        worker.on('error', err => { failure = err })
+        worker.stdin?.on('error', err => { failure ??= err })
         worker.on('close', code => {
-            removeTemporaryFiles()
-            if (code !== 0) {
+            if (failure || code !== 0) {
                 void logger.showErrorMessage('Formatting failed. Please refer to LaTeX Workshop Output for details.')
-                logger.log(`Formatting failed with exit code ${code}`)
+                logger.log(failure ? `Formatting failed: ${failure.message}` : `Formatting failed with exit code ${code}`)
                 logger.log(`stderr: ${Buffer.concat(stderrBuffer).toString()}`)
                 return resolve(undefined)
             }
@@ -187,5 +137,6 @@ function format(document: vscode.TextDocument, range?: vscode.Range): Thenable<v
 
             return resolve(undefined)
         })
+        worker.stdin?.end(textToFormat)
     })
 }

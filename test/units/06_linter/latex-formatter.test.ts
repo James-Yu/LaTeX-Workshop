@@ -134,9 +134,20 @@ describe(path.basename(__filename).split('.')[0] + ':', () => {
 
                 await formatter.provideDocumentFormattingEdits(doc, dummyOptions, dummyToken)
 
-                const args = latexindentStub.firstCall.args as [vscode.TextDocument, vscode.Range | undefined]
+                const args = latexindentStub.firstCall.args as Parameters<typeof latexindent.formatDocument>
                 assert.strictEqual(args[0], doc)
                 assert.strictEqual(args[1], undefined)
+                assert.strictEqual(args[2], dummyOptions)
+            })
+
+            it('should skip all fixers for overlapping document and range requests', async () => {
+                set.config('format.fixQuotes.enabled', true)
+                set.config('format.fixMath.enabled', true)
+                latexindentStub.resolves(null)
+                const doc = makeDocument('"hello" $x$')
+                const range = new vscode.Range(0, 0, 0, 11)
+                assert.deepStrictEqual(await formatter.provideDocumentFormattingEdits(doc, dummyOptions, dummyToken), [])
+                assert.deepStrictEqual(await formatter.provideDocumentRangeFormattingEdits(doc, range, dummyOptions, dummyToken), [])
             })
 
             it('should include fixQuotes edits when format.fixQuotes.enabled is true', async () => {
@@ -210,9 +221,10 @@ describe(path.basename(__filename).split('.')[0] + ':', () => {
 
             await formatter.provideDocumentRangeFormattingEdits(doc, range, dummyOptions, dummyToken)
 
-            const args = latexindentStub.firstCall.args as [vscode.TextDocument, vscode.Range]
+            const args = latexindentStub.firstCall.args as Parameters<typeof latexindent.formatDocument>
             assert.strictEqual(args[0], doc)
             assert.deepStrictEqual(args[1], range)
+            assert.strictEqual(args[2], dummyOptions)
         })
 
         it('should not include a formatter edit when formatter returns undefined', async () => {
@@ -250,10 +262,10 @@ describe(path.basename(__filename).split('.')[0] + ':', () => {
             const formatterEdit = vscode.TextEdit.replace(range, 'line1\nline2')
 
             activeEditorStub = mock.activeTextEditor('/tmp/test.tex', content)
-            ;(vscode.window.activeTextEditor as TextEditor).options = { insertSpaces: false, tabSize: 4 }
+            ;(vscode.window.activeTextEditor as TextEditor).options = { insertSpaces: true, tabSize: 4 }
             latexindentStub.resolves(formatterEdit)
 
-            const edits = await formatter.provideDocumentRangeFormattingEdits(doc, range, dummyOptions, dummyToken)
+            const edits = await formatter.provideDocumentRangeFormattingEdits(doc, range, { ...dummyOptions, insertSpaces: false }, dummyToken)
 
             const edit = edits.find(e => e.newText.includes('line2'))
             assert.ok(edit, 'Formatter edit expected')
