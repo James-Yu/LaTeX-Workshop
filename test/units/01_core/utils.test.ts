@@ -161,6 +161,25 @@ describe(path.basename(__filename).split('.')[0] + ':', () => {
 			getWorkspaceFolderStub.restore()
 		})
 
+		it('should expand %ACTIVE_FILE% to the active file path with forward slashes', () => {
+			const activeFile = get.path(fixture, 'chapters', 'chapter $&.tex')
+			const editor = mock.activeTextEditor(activeFile, '')
+			try {
+				assertOccurrenceKinds(replaceArgumentPlaceholders(rootFile, tmpDir), '%ACTIVE_FILE%', toPosix(activeFile))
+			} finally {
+				editor.restore()
+			}
+		})
+
+		it('should expand %ACTIVE_FILE% to an empty string without an active editor', () => {
+			const editor = sinon.stub(vscode.window, 'activeTextEditor').value(undefined)
+			try {
+				assertOccurrenceKinds(replaceArgumentPlaceholders(rootFile, tmpDir), '%ACTIVE_FILE%', '')
+			} finally {
+				editor.restore()
+			}
+		})
+
 		it('should replace each placeholder individually in non-docker mode for all occurrence kinds', () => {
 			set.config('docker.enabled', false)
 

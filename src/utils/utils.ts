@@ -236,6 +236,7 @@ export function replaceArgumentPlaceholders(rootFile: string, tmpDir: string): (
         const rootFileParsed = path.parse(rootFile)
         const docfile = rootFileParsed.name
         const docfileExt = rootFileParsed.base
+        const activeFile = vscode.window.activeTextEditor?.document.fileName.split(path.sep).join('/') ?? ''
         const dirW32 = path.normalize(rootFileParsed.dir)
         const dir = dirW32.split(path.sep).join('/')
         const docW32 = path.join(dirW32, docfile)
@@ -255,6 +256,7 @@ export function replaceArgumentPlaceholders(rootFile: string, tmpDir: string): (
                     .replace(/%DOC_EXT_W32%/g, docker ? docfileExt : docExtW32)
                     .replace(/%DOCFILE_EXT%/g, docfileExt)
                     .replace(/%DOCFILE%/g, docfile)
+                    .replace(/%ACTIVE_FILE%/g, () => activeFile)
                     .replace(/%DIR%/g, docker ? './' : dir)
                     .replace(/%DIR_W32%/g, docker ? './' : dirW32)
                     .replace(/%TMPDIR%/g, tmpDir)
@@ -269,6 +271,9 @@ export function replaceArgumentPlaceholders(rootFile: string, tmpDir: string): (
         const outDir = outDirW32.split(path.sep).join('/')
         const auxDir = path.normalize(expandPlaceHolders(configuration.get('latex.auxDir') as string)).split(path.sep).join('/')
         // Replace %AUXDIR% first as its default value is %OUTDIR%
-        return expandPlaceHolders(arg).replace(/%AUXDIR%/g, auxDir).replace(/%OUTDIR%/g, outDir).replace(/%OUTDIR_W32%/g, outDirW32)
+        return expandPlaceHolders(arg)
+            .replace(/%AUXDIR%/g, auxDir)
+            .replace(/%OUTDIR%/g, outDir)
+            .replace(/%OUTDIR_W32%/g, outDirW32)
     }
 }
