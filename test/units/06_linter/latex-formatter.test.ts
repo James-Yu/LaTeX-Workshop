@@ -140,6 +140,16 @@ describe(path.basename(__filename).split('.')[0] + ':', () => {
                 assert.strictEqual(args[2], dummyOptions)
             })
 
+            it('should skip all fixers for overlapping document and range requests', async () => {
+                set.config('format.fixQuotes.enabled', true)
+                set.config('format.fixMath.enabled', true)
+                latexindentStub.resolves(null)
+                const doc = makeDocument('"hello" $x$')
+                const range = new vscode.Range(0, 0, 0, 11)
+                assert.deepStrictEqual(await formatter.provideDocumentFormattingEdits(doc, dummyOptions, dummyToken), [])
+                assert.deepStrictEqual(await formatter.provideDocumentRangeFormattingEdits(doc, range, dummyOptions, dummyToken), [])
+            })
+
             it('should include fixQuotes edits when format.fixQuotes.enabled is true', async () => {
                 set.config('format.fixQuotes.enabled', true)
                 latexindentStub.resolves(undefined)

@@ -41,7 +41,7 @@ class FormattingProvider implements vscode.DocumentFormattingEditProvider, vscod
             // Apply fixers to the formatter output to avoid overlapping ranges.
             formatEdit.newText = applyMathFixer(document, applyQuoteFixer(document, formatEdit.newText))
             edits.push(formatEdit)
-        } else {
+        } else if (formatEdit === undefined) {
             edits.push(...fixQuotes(document, undefined))
             edits.push(...fixMath(document, undefined))
         }
@@ -65,7 +65,7 @@ class FormattingProvider implements vscode.DocumentFormattingEditProvider, vscod
             // Apply fixers to the formatter output to avoid overlapping ranges.
             formatEdit.newText = applyMathFixer(document, applyQuoteFixer(document, formatEdit.newText))
             edits.push(formatEdit)
-        } else {
+        } else if (formatEdit === undefined) {
             edits.push(...fixQuotes(document, range))
             edits.push(...fixMath(document, range))
         }

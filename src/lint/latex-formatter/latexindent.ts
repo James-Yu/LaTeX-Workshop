@@ -20,11 +20,11 @@ const currentOs = [
 
 const formatting = new Set<string>()
 
-async function formatDocument(document: vscode.TextDocument, range?: vscode.Range, options?: vscode.FormattingOptions): Promise<vscode.TextEdit | undefined> {
+async function formatDocument(document: vscode.TextDocument, range?: vscode.Range, options?: vscode.FormattingOptions): Promise<vscode.TextEdit | null | undefined> {
     const key = document.uri.toString()
     if (formatting.has(key)) {
         logger.log(`Formatting already in progress for ${document.fileName}.`)
-        return undefined
+        return null
     }
     formatting.add(key)
     try {
