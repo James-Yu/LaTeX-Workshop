@@ -103,6 +103,7 @@ function format(document: vscode.TextDocument, formatter: string, formatterArgs:
         const rootFile = lw.root.file.path || document.fileName
         const replace = replaceArgumentPlaceholders(rootFile, lw.file.tmpDirPath)
         const args = formatterArgs
+            // Older settings use %TMPFILE% as the input file. Drop it and any existing '-' so we can append one stdin marker last.
             .filter(arg => arg !== '%TMPFILE%' && arg !== '-')
             .map(arg => replace(arg).replace(/%INDENT%/g, indent))
 

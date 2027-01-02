@@ -291,7 +291,7 @@ describe(path.basename(__filename).split('.')[0] + ':', () => {
             set.config('docker.enabled', false)
             set.config('formatting.latexindent.path', '/tmp/bin/latexindent')
             existsStub.returns(true)
-            set.config('formatting.latexindent.args', ['%TMPFILE%', '%INDENT%'])
+            set.config('formatting.latexindent.args', ['%INDENT%'])
             lw.root.file.path = undefined
             const process = makeProcess()
             spawnStub?.returns(process)
@@ -368,7 +368,7 @@ describe(path.basename(__filename).split('.')[0] + ':', () => {
             existsStub.returns(true)
             activeStubs.push(mock.activeTextEditor('/tmp/main.tex', 'content'))
             for (const args of [['-c', './'], ['-g', 'custom.log'], ['--logfile=custom.log'], ['--cruft=./']]) {
-                set.config('formatting.latexindent.args', [...args, '-', '-l=local.yaml', '%TMPFILE%'])
+                set.config('formatting.latexindent.args', [...args, '-', '-l=local.yaml'])
                 const worker = makeProcess()
                 spawnStub?.returns(worker)
                 const pending = latexindent.formatDocument(makeDocument('/tmp/main.tex', 'content'))
