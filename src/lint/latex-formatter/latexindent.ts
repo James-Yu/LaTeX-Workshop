@@ -107,9 +107,13 @@ function format(document: vscode.TextDocument, formatter: string, formatterArgs:
             .filter(arg => arg !== '%TMPFILE%' && arg !== '-')
             .map(arg => replace(arg).replace(/%INDENT%/g, indent))
 
-        // A custom cruft directory is prepended to the log file name by latexindent.
-        if (!args.some(arg => /^-{1,2}(g|logfile|c|cruft)(=|$)/.test(arg))) {
-            args.push('-g', process.platform === 'win32' && !useDocker ? 'NUL' : '/dev/null')
+        // latexindent prefixes even absolute log names with its cruft directory (default '.').
+        if (!args.some(arg => /^-{1,2}(g|log|logf|logfi|logfil|logfile|c|cr|cru|cruf|cruft)(=|$)/i.test(arg))) {
+            if (process.platform === 'win32' && !useDocker) {
+                args.push('-g', 'NUL')
+            } else {
+                args.push('-c', '/dev', '-g', 'null')
+            }
         }
         args.push('-')
 

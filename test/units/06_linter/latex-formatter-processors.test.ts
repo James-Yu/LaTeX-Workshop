@@ -137,7 +137,7 @@ describe(path.basename(__filename).split('.')[0] + ':', () => {
             assert.strictEqual(chmodStub.callCount, globalThis.process.platform === 'win32' ? 0 : 1)
             assert.ok(worker.stdinEnd.calledOnceWithExactly(document.content))
             const args = spawnStub!.firstCall.args[1] as string[]
-            assert.deepStrictEqual(args.slice(-3), ['-g', '/dev/null', '-'])
+            assert.deepStrictEqual(args.slice(-5), ['-c', '/dev', '-g', 'null', '-'])
             assert.ok(args.includes('--indent=  '))
             assert.ok(!args.includes('%TMPFILE%'))
             assert.strictEqual(edit?.newText, 'formatted')
@@ -159,7 +159,7 @@ describe(path.basename(__filename).split('.')[0] + ':', () => {
             processStub.emit('close', 0)
 
             assert.strictEqual((await pending)?.newText, 'formatted')
-            assert.deepStrictEqual(spawnStub?.firstCall.args[1], ['-g', '/dev/null', '-'])
+            assert.deepStrictEqual(spawnStub?.firstCall.args[1], ['-c', '/dev', '-g', 'null', '-'])
             assert.strictEqual(chmodStub.callCount, 0)
             assert.ok(String(spawnStub!.firstCall.args[0]).endsWith('latexindent.bat'))
         })
@@ -276,7 +276,7 @@ describe(path.basename(__filename).split('.')[0] + ':', () => {
             process.emit('close', 0)
 
             assert.strictEqual((await pending)?.newText, 'formatted')
-            assert.deepStrictEqual(spawnStub?.firstCall.args[1], ['-g', globalThis.process.platform === 'win32' ? 'NUL' : '/dev/null', '-'])
+            assert.deepStrictEqual(spawnStub?.firstCall.args[1], globalThis.process.platform === 'win32' ? ['-g', 'NUL', '-'] : ['-c', '/dev', '-g', 'null', '-'])
             assert.strictEqual(spawnStub?.firstCall.args[0], '/tmp/bin/latexindent')
         })
 
@@ -367,7 +367,10 @@ describe(path.basename(__filename).split('.')[0] + ':', () => {
             set.config('formatting.latexindent.path', '/tmp/bin/latexindent')
             existsStub.returns(true)
             activeStubs.push(mock.activeTextEditor('/tmp/main.tex', 'content'))
-            for (const args of [['-c', './'], ['-g', 'custom.log'], ['--logfile=custom.log'], ['--cruft=./']]) {
+            for (const args of [
+                ['-c', './'], ['-g', 'custom.log'], ['--logfile=custom.log'], ['--cruft=./'],
+                ['--LOGFILE=custom.log'], ['--log=short.log'], ['--cru=out'], ['--CR', 'out']
+            ]) {
                 set.config('formatting.latexindent.args', [...args, '-', '-l=local.yaml'])
                 const worker = makeProcess()
                 spawnStub?.returns(worker)
