@@ -19,10 +19,6 @@ import type { extra } from './extras'
 
 import type * as commands from './core/commands'
 
-const wrapper = <T extends Array<any>, U>(fn: (...args: T) => U) => {
-    return (...args: T): U => fn(...args)
-}
-
 /* eslint-disable */
 export const lw = {
     extensionRoot: '',
@@ -46,14 +42,15 @@ export const lw = {
     outline: {} as typeof outline,
     extra: {} as typeof extra,
     commands: Object.create(null) as typeof commands,
+    // Keep external dependencies on a mutable object so tests can stub them.
     external: {
-        spawn: wrapper(cs.spawn),
-        sync: wrapper(cs.sync),
-        stat: wrapper(vscode.workspace.fs.stat.bind(vscode.workspace.fs)),
-        delete: wrapper(vscode.workspace.fs.delete.bind(vscode.workspace.fs)),
-        readDir: wrapper(vscode.workspace.fs.readDirectory.bind(vscode.workspace.fs)),
-        mkdirSync: wrapper(fs.mkdirSync),
-        chmodSync: wrapper(fs.chmodSync)
+        spawn: cs.spawn,
+        sync: cs.sync,
+        stat: vscode.workspace.fs.stat.bind(vscode.workspace.fs),
+        delete: vscode.workspace.fs.delete.bind(vscode.workspace.fs),
+        readDir: vscode.workspace.fs.readDirectory.bind(vscode.workspace.fs),
+        mkdirSync: fs.mkdirSync,
+        chmodSync: fs.chmodSync
     },
     onConfigChange,
     onDispose
