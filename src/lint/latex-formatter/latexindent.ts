@@ -18,105 +18,73 @@ const currentOs = [
     { name: 'darwin', fileExt: '.pl', checker: 'which' }
 ].find(system => system.name === os.platform())
 
-let formatter: string = ''
-let formatterArgs: string[] = []
-let formatting: boolean = false
-
-lw.onConfigChange('formatting.latexindent.path', () => formatter = '')
+let formatting = false
 
 async function formatDocument(document: vscode.TextDocument, range?: vscode.Range): Promise<vscode.TextEdit | undefined> {
     if (formatting) {
         logger.log('Formatting in progress. Aborted.')
     }
     formatting = true
-    const configuration = vscode.workspace.getConfiguration('latex-workshop', document.uri)
-    const pathMeta = configuration.get('formatting.latexindent.path') as string
-    formatterArgs = configuration.get('formatting.latexindent.args') as string[]
-    logger.log('Start formatting with latexindent.')
     try {
-        if (formatter === '') {
-            formatter = pathMeta
-            const latexindentPresent = await checkPath()
-            if (!latexindentPresent) {
-                formatter = ''
-                logger.log(`Can not find ${formatter} in PATH: ${process.env.PATH}`)
-                void logger.showErrorMessage('Can not find latexindent in PATH.')
-                return undefined
-            }
+        const configuration = vscode.workspace.getConfiguration('latex-workshop', document.uri)
+        const command = configuration.get('formatting.latexindent.path') as string
+        const args = configuration.get('formatting.latexindent.args') as string[]
+        const useDocker = configuration.get('docker.enabled') as boolean
+        logger.log('Start formatting with latexindent.')
+        const formatter = await resolveFormatter(command, useDocker)
+        if (!formatter) {
+            logger.log(`Can not find ${command} in PATH: ${process.env.PATH}`)
+            void logger.showErrorMessage('Can not find latexindent in PATH.')
+            return undefined
         }
-        const edit = await format(document, range)
-        return edit
+        return await format(document, formatter, args, useDocker, range)
     } finally {
         formatting = false
     }
 }
 
-
-function checkPath(): Thenable<boolean> {
-    const configuration = vscode.workspace.getConfiguration('latex-workshop')
-    const useDocker = configuration.get('docker.enabled') as boolean
+async function resolveFormatter(command: string, useDocker: boolean): Promise<string | undefined> {
     if (useDocker) {
         logger.log('Use Docker to invoke the command.')
         if (process.platform === 'win32') {
-            formatter = path.resolve(lw.extensionRoot, './scripts/latexindent.bat')
-        } else {
-            formatter = path.resolve(lw.extensionRoot, './scripts/latexindent')
-            fs.chmodSync(formatter, 0o755)
+            return path.resolve(lw.extensionRoot, './scripts/latexindent.bat')
         }
-        return Promise.resolve(true)
+        const script = path.resolve(lw.extensionRoot, './scripts/latexindent')
+        fs.chmodSync(script, 0o755)
+        return script
     }
 
-    if (path.isAbsolute(formatter)) {
-        if (fs.existsSync(formatter)) {
-            return Promise.resolve(true)
-        } else {
-            logger.log(`The path of latexindent is absolute and not found: ${formatter}`)
-            return Promise.resolve(false)
-        }
+    if (path.isAbsolute(command)) {
+        return fs.existsSync(command) ? command : undefined
     }
-
     if (!currentOs) {
         logger.log('The current platform is undefined.')
-        return Promise.resolve(false)
+        return undefined
     }
-    const checker = currentOs.checker
-    const fileExt = currentOs.fileExt
 
-    const checkFormatter = (resolve: (value: boolean) => void, isFirstTry: boolean = true) => {
-        const check = lw.external.spawn(checker, [formatter], {})
-        let stdout: string = ''
-        let stderr: string = ''
-        check.stdout?.setEncoding('utf8')
-        check.stderr?.setEncoding('utf8')
-        check.stdout?.on('data', d => { stdout += d})
-        check.stderr?.on('data', d => { stderr += d})
-        check.on('close', code => {
-            if (code && isFirstTry) {
-                logger.log(`Error when checking latexindent: ${stderr}`)
-                formatter += fileExt
-                logger.log(`Checking latexindent: ${checker} ${formatter}`)
-                checkFormatter(resolve, false)
-            } else if (code) {
-                logger.log(`Error when checking latexindent: ${stderr}`)
-                resolve(false)
-            } else {
-                logger.log(`Checking latexindent is ok: ${stdout.trim()}`)
-                resolve(true)
-            }
+    const { checker, fileExt } = currentOs
+    for (const candidate of [command, command + fileExt]) {
+        logger.log(`Checking latexindent: ${checker} ${candidate}`)
+        const code = await new Promise<number | null>(resolve => {
+            const check = lw.external.spawn(checker, [candidate], { stdio: 'ignore' })
+            check.on('error', err => {
+                logger.logError(`Failed to run ${checker}`, err)
+                resolve(null)
+            })
+            check.on('close', resolve)
         })
+        if (code === 0) {
+            return candidate
+        }
+        if (code === null) {
+            break
+        }
     }
-
-    return new Promise((resolve, _) => {
-        logger.log(`Checking latexindent: ${checker} ${formatter}`)
-        checkFormatter(resolve)
-    })
+    return undefined
 }
 
-function format(document: vscode.TextDocument, range?: vscode.Range): Thenable<vscode.TextEdit | undefined> {
+function format(document: vscode.TextDocument, formatter: string, formatterArgs: string[], useDocker: boolean, range?: vscode.Range): Thenable<vscode.TextEdit | undefined> {
     return new Promise((resolve, _reject) => {
-        const configuration = vscode.workspace.getConfiguration('latex-workshop')
-        const useDocker = configuration.get('docker.enabled') as boolean
-
         if (!vscode.window.activeTextEditor) {
             logger.log('Exit formatting. The active textEditor is undefined.')
             return
