@@ -86,7 +86,7 @@ async function resolveFormatter(command: string, useDocker: boolean): Promise<st
 }
 
 function format(document: vscode.TextDocument, formatter: string, formatterArgs: string[], useDocker: boolean, range?: vscode.Range): Thenable<vscode.TextEdit | undefined> {
-    return new Promise((resolve, _reject) => {
+    return new Promise(resolve => {
         if (!vscode.window.activeTextEditor) {
             logger.log('Exit formatting. The active textEditor is undefined.')
             return resolve(undefined)
@@ -99,28 +99,18 @@ function format(document: vscode.TextDocument, formatter: string, formatterArgs:
 
         const documentDirectory = path.dirname(document.fileName)
 
-        // The version of latexindent shipped with current latex distributions doesn't support piping in the data using stdin, support was
-        // only added on 2018-01-13 with version 3.4 so we have to create a temporary file
         const textToFormat = document.getText(range)
-        const temporaryFile = documentDirectory + path.sep + '__latexindent_temp_' + path.basename(document.fileName)
-        fs.writeFileSync(temporaryFile, textToFormat)
-
-        const removeTemporaryFiles = () => {
-            try {
-                fs.unlinkSync(temporaryFile)
-                fs.unlinkSync(documentDirectory + path.sep + 'indent.log')
-            } catch (err) {
-                logger.logError('Error when removing temporary file', err)
-            }
-        }
-
-        // generate command line arguments
         const rootFile = lw.root.file.path || document.fileName
-        const args = formatterArgs.map(arg => { return replaceArgumentPlaceholders(rootFile, lw.file.tmpDirPath)(arg)
-            // ts specific tokens
-            .replace(/%TMPFILE%/g, useDocker ? path.basename(temporaryFile) : temporaryFile.split(path.sep).join('/'))
-            .replace(/%INDENT%/g, indent)
-        })
+        const replace = replaceArgumentPlaceholders(rootFile, lw.file.tmpDirPath)
+        const args = formatterArgs
+            .filter(arg => arg !== '%TMPFILE%' && arg !== '-')
+            .map(arg => replace(arg).replace(/%INDENT%/g, indent))
+
+        // A custom cruft directory is prepended to the log file name by latexindent.
+        if (!args.some(arg => /^-{1,2}(g|logfile|c|cruft)(=|$)/.test(arg))) {
+            args.push('-g', process.platform === 'win32' && !useDocker ? 'NUL' : '/dev/null')
+        }
+        args.push('-')
 
         logger.logCommand('Formatting LaTeX.', formatter, args)
         const worker = lw.external.spawn(formatter, args, { stdio: 'pipe', cwd: documentDirectory })
@@ -133,18 +123,13 @@ function format(document: vscode.TextDocument, formatter: string, formatterArgs:
         worker.stderr?.on('data', (chunk: Buffer | string) => {
             stderrBuffer.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk))
         })
-        worker.on('error', err => {
-            removeTemporaryFiles()
-            void logger.showErrorMessage('Formatting failed. Please refer to LaTeX Workshop Output for details.')
-            logger.log(`Formatting failed: ${err.message}`)
-            logger.log(`stderr: ${Buffer.concat(stderrBuffer).toString()}`)
-            resolve(undefined)
-        })
+        let failure: Error | undefined
+        worker.on('error', err => { failure = err })
+        worker.stdin?.on('error', err => { failure ??= err })
         worker.on('close', code => {
-            removeTemporaryFiles()
-            if (code !== 0) {
+            if (failure || code !== 0) {
                 void logger.showErrorMessage('Formatting failed. Please refer to LaTeX Workshop Output for details.')
-                logger.log(`Formatting failed with exit code ${code}`)
+                logger.log(failure ? `Formatting failed: ${failure.message}` : `Formatting failed with exit code ${code}`)
                 logger.log(`stderr: ${Buffer.concat(stderrBuffer).toString()}`)
                 return resolve(undefined)
             }
@@ -157,5 +142,6 @@ function format(document: vscode.TextDocument, formatter: string, formatterArgs:
 
             return resolve(undefined)
         })
+        worker.stdin?.end(textToFormat)
     })
 }
