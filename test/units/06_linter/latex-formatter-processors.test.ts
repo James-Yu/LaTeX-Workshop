@@ -134,10 +134,23 @@ describe(path.basename(__filename).split('.')[0] + ':', () => {
             assert.strictEqual(chmodStub.callCount, globalThis.process.platform === 'win32' ? 0 : 1)
             assert.ok(worker.stdinEnd.calledOnceWithExactly(document.content))
             const args = spawnStub!.firstCall.args[1] as string[]
-            assert.deepStrictEqual(args.slice(-5), ['-c', '/dev', '-g', 'null', '-'])
+            assert.deepStrictEqual(args.slice(0, 4), ['-c', '/dev/', '-g', 'null'])
+            assert.strictEqual(args.at(-1), '-')
             assert.ok(args.includes('--indent=  '))
             assert.ok(!args.includes('%TMPFILE%'))
             assert.strictEqual(edit?.newText, 'formatted')
+        })
+
+        it('should place default log options before the legacy end-of-options marker', async () => {
+            set.config('docker.enabled', true)
+            set.config('formatting.latexindent.args', ['-l=local.yaml', '--', '%TMPFILE%'])
+            const worker = makeProcess()
+            spawnStub?.returns(worker)
+            const pending = latexindent.formatDocument(makeDocument('/tmp/main.tex', 'content'))
+            await tick()
+            assert.deepStrictEqual(spawnStub?.firstCall.args[1], ['-c', '/dev/', '-g', 'null', '-l=local.yaml', '--', '-'])
+            worker.emit('close', 0)
+            await pending
         })
 
         it('should use the Windows Docker launcher without chmod', async () => {
@@ -153,12 +166,13 @@ describe(path.basename(__filename).split('.')[0] + ':', () => {
             processStub.emit('close', 0)
 
             assert.strictEqual((await pending)?.newText, 'formatted')
-            assert.deepStrictEqual(spawnStub?.firstCall.args[1], ['-c', '/dev', '-g', 'null', '-'])
+            assert.deepStrictEqual(spawnStub?.firstCall.args[1], ['-c', '/dev/', '-g', 'null', '-'])
             assert.strictEqual(chmodStub.callCount, 0)
             assert.ok(String(spawnStub!.firstCall.args[0]).endsWith('latexindent.bat'))
         })
 
-        it('should send logs to NUL on native Windows', async () => {
+        it('should place the NUL log option before -- on native Windows', async () => {
+            set.config('formatting.latexindent.args', ['--', '%TMPFILE%'])
             activeStubs.push(sinon.stub(process, 'platform').value('win32'))
             set.config('formatting.latexindent.path', '/tmp/bin/latexindent')
             existsStub.returns(true)
@@ -166,7 +180,7 @@ describe(path.basename(__filename).split('.')[0] + ':', () => {
             spawnStub?.returns(worker)
             const pending = latexindent.formatDocument(makeDocument('/tmp/main.tex', 'content'))
             await tick()
-            assert.deepStrictEqual(spawnStub?.firstCall.args[1], ['-g', 'NUL', '-'])
+            assert.deepStrictEqual(spawnStub?.firstCall.args[1], ['-g', 'NUL', '--', '-'])
             worker.emit('close', 0)
             await pending
         })
@@ -243,10 +257,9 @@ describe(path.basename(__filename).split('.')[0] + ':', () => {
             await tick()
 
             assert.ok(String(spawnStub?.secondCall.args[0]).includes('scripts'))
-            assert.strictEqual(spawnStub?.secondCall.args[1][0], '-l=docker.yaml')
+            assert.deepStrictEqual((spawnStub!.secondCall.args[1] as string[]).slice(-3), ['-l=docker.yaml', '   ', '-'])
             assert.strictEqual(spawnStub?.thirdCall.args[0], 'latexindent')
-            assert.deepStrictEqual((spawnStub!.thirdCall.args[1] as string[]).slice(0, 2), ['-l=/tmp/local.yaml', '\\t'])
-            assert.strictEqual(spawnStub?.secondCall.args[1][1], '   ')
+            assert.deepStrictEqual((spawnStub!.thirdCall.args[1] as string[]).slice(-3), ['-l=/tmp/local.yaml', '\\t', '-'])
             local.emit('close', 0)
             docker.emit('close', 0)
             await Promise.all([first, second])
@@ -263,7 +276,7 @@ describe(path.basename(__filename).split('.')[0] + ':', () => {
             lw.root.file.path = '/other/root.tex'
             checker.emit('close', 0)
             await tick()
-            assert.strictEqual(spawnStub?.secondCall.args[1][0], '-l=/project/local.yaml')
+            assert.strictEqual((spawnStub!.secondCall.args[1] as string[]).at(-2), '-l=/project/local.yaml')
             worker.emit('close', 0)
             await pending
         })
@@ -282,7 +295,7 @@ describe(path.basename(__filename).split('.')[0] + ':', () => {
             process.emit('close', 0)
 
             assert.strictEqual((await pending)?.newText, 'formatted')
-            assert.deepStrictEqual(spawnStub?.firstCall.args[1], globalThis.process.platform === 'win32' ? ['-g', 'NUL', '-'] : ['-c', '/dev', '-g', 'null', '-'])
+            assert.deepStrictEqual(spawnStub?.firstCall.args[1], globalThis.process.platform === 'win32' ? ['-g', 'NUL', '-'] : ['-c', '/dev/', '-g', 'null', '-'])
             assert.strictEqual(spawnStub?.firstCall.args[0], '/tmp/bin/latexindent')
         })
 

@@ -43,9 +43,9 @@ async function formatDocument(document: vscode.TextDocument, range?: vscode.Rang
         // latexindent prefixes even absolute log names with its cruft directory (default '.').
         if (!args.some(arg => /^-{1,2}(g|log|logf|logfi|logfil|logfile|c|cr|cru|cruf|cruft)(=|$)/i.test(arg))) {
             if (process.platform === 'win32' && !useDocker) {
-                args.push('-g', 'NUL')
+                args.unshift('-g', 'NUL')
             } else {
-                args.push('-c', '/dev', '-g', 'null')
+                args.unshift('-c', '/dev/', '-g', 'null')
             }
         }
         args.push('-')
