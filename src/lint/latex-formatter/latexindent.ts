@@ -18,13 +18,15 @@ const currentOs = [
     { name: 'darwin', fileExt: '.pl', checker: 'which' }
 ].find(system => system.name === os.platform())
 
-let formatting = false
+const formatting = new Set<string>()
 
 async function formatDocument(document: vscode.TextDocument, range?: vscode.Range): Promise<vscode.TextEdit | undefined> {
-    if (formatting) {
-        logger.log('Formatting in progress. Aborted.')
+    const key = document.uri.toString()
+    if (formatting.has(key)) {
+        logger.log(`Formatting already in progress for ${document.fileName}.`)
+        return undefined
     }
-    formatting = true
+    formatting.add(key)
     try {
         const configuration = vscode.workspace.getConfiguration('latex-workshop', document.uri)
         const command = configuration.get('formatting.latexindent.path') as string
@@ -39,7 +41,7 @@ async function formatDocument(document: vscode.TextDocument, range?: vscode.Rang
         }
         return await format(document, formatter, args, useDocker, range)
     } finally {
-        formatting = false
+        formatting.delete(key)
     }
 }
 
@@ -87,7 +89,7 @@ function format(document: vscode.TextDocument, formatter: string, formatterArgs:
     return new Promise((resolve, _reject) => {
         if (!vscode.window.activeTextEditor) {
             logger.log('Exit formatting. The active textEditor is undefined.')
-            return
+            return resolve(undefined)
         }
         const options = vscode.window.activeTextEditor.options
         const tabSize = options.tabSize ? +options.tabSize : 4

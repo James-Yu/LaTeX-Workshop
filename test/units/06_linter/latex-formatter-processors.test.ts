@@ -351,7 +351,7 @@ describe(path.basename(__filename).split('.')[0] + ':', () => {
             assert.hasLog('Error when removing temporary file')
         })
 
-        it('should log when a second formatting request arrives while the first is running', async () => {
+        it('should skip overlapping ranges of the same document and allow a later request', async () => {
             set.config('formatting.latexindent.path', '/tmp/bin/latexindent')
             existsStub.returns(true)
             const firstProcess = makeProcess()
@@ -360,21 +360,33 @@ describe(path.basename(__filename).split('.')[0] + ':', () => {
             spawnStub?.onSecondCall().returns(secondProcess)
             const activeStub = mock.activeTextEditor('/tmp/main.tex', 'content')
             activeStubs.push(activeStub)
-            const firstPending = latexindent.formatDocument(makeDocument('/tmp/main.tex', 'content'))
+            const document = makeDocument('/tmp/main.tex', 'content')
+            const firstPending = latexindent.formatDocument(document)
+            const range = new vscode.Range(0, 0, 0, 3)
+            assert.strictEqual(await latexindent.formatDocument(document, range), undefined)
             await tick()
-            const secondPending = latexindent.formatDocument(makeDocument('/tmp/main.tex', 'content'))
-            await tick()
+            assert.strictEqual(await latexindent.formatDocument(makeDocument('/tmp/main.tex', 'content')), undefined)
+            assert.strictEqual(spawnStub?.callCount, 1)
             firstProcess.stdoutEmitter.emit('data', 'first')
             firstProcess.emit('close', 0)
+            assert.strictEqual((await firstPending)?.newText, 'first')
+
+            const secondPending = latexindent.formatDocument(document, range)
+            await tick()
             secondProcess.stdoutEmitter.emit('data', 'second')
             secondProcess.emit('close', 0)
-
-            assert.strictEqual((await firstPending)?.newText, 'first')
             assert.strictEqual((await secondPending)?.newText, 'second')
-            assert.hasLog('Formatting in progress. Aborted.')
         })
 
-        it('should return an unresolved formatting request when there is no active editor', async () => {
+        it('should release the document after a failed path check', async () => {
+            set.config('formatting.latexindent.path', '/tmp/bin/latexindent')
+            const document = makeDocument('/tmp/main.tex', 'content')
+            assert.strictEqual(await latexindent.formatDocument(document), undefined)
+            assert.strictEqual(await latexindent.formatDocument(document), undefined)
+            assert.strictEqual(existsStub.callCount, 2)
+        })
+
+        it('should complete without starting a worker when there is no active editor', async () => {
             set.config('formatting.latexindent.path', '/tmp/bin/latexindent')
             existsStub.returns(true)
             const activeStub = sinon.stub(vscode.window, 'activeTextEditor').value(undefined)
@@ -383,7 +395,8 @@ describe(path.basename(__filename).split('.')[0] + ':', () => {
             await tick()
 
             assert.hasLog('Exit formatting. The active textEditor is undefined.')
-            void pending
+            assert.strictEqual(await pending, undefined)
+            assert.strictEqual(spawnStub?.callCount, 0)
         })
 
         it('should stop when the current platform has no latexindent metadata', async () => {
