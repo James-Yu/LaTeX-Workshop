@@ -20,7 +20,7 @@ const currentOs = [
 
 const formatting = new Set<string>()
 
-async function formatDocument(document: vscode.TextDocument, range?: vscode.Range): Promise<vscode.TextEdit | undefined> {
+async function formatDocument(document: vscode.TextDocument, range?: vscode.Range, options?: vscode.FormattingOptions): Promise<vscode.TextEdit | undefined> {
     const key = document.uri.toString()
     if (formatting.has(key)) {
         logger.log(`Formatting already in progress for ${document.fileName}.`)
@@ -30,8 +30,26 @@ async function formatDocument(document: vscode.TextDocument, range?: vscode.Rang
     try {
         const configuration = vscode.workspace.getConfiguration('latex-workshop', document.uri)
         const command = configuration.get('formatting.latexindent.path') as string
-        const args = configuration.get('formatting.latexindent.args') as string[]
+        const formatterArgs = configuration.get('formatting.latexindent.args') as string[]
         const useDocker = configuration.get('docker.enabled') as boolean
+        const indent = options?.insertSpaces === false ? '\\t' : ' '.repeat(options?.tabSize ?? 4)
+        const rootFile = lw.root.file.path || document.fileName
+        const replace = replaceArgumentPlaceholders(rootFile, lw.file.tmpDirPath)
+        const args = formatterArgs
+            // Older settings use %TMPFILE% as the input file. Drop it and any existing '-' so we can append one stdin marker last.
+            .filter(arg => arg !== '%TMPFILE%' && arg !== '-')
+            .map(arg => replace(arg).replace(/%INDENT%/g, indent))
+
+        // latexindent prefixes even absolute log names with its cruft directory (default '.').
+        if (!args.some(arg => /^-{1,2}(g|log|logf|logfi|logfil|logfile|c|cr|cru|cruf|cruft)(=|$)/i.test(arg))) {
+            if (process.platform === 'win32' && !useDocker) {
+                args.push('-g', 'NUL')
+            } else {
+                args.push('-c', '/dev', '-g', 'null')
+            }
+        }
+        args.push('-')
+
         logger.log('Start formatting with latexindent.')
         const formatter = await resolveFormatter(command, useDocker)
         if (!formatter) {
@@ -39,7 +57,7 @@ async function formatDocument(document: vscode.TextDocument, range?: vscode.Rang
             void logger.showErrorMessage('Can not find latexindent in PATH.')
             return undefined
         }
-        return await format(document, formatter, args, useDocker, range)
+        return await format(document, formatter, args, range)
     } finally {
         formatting.delete(key)
     }
@@ -85,38 +103,10 @@ async function resolveFormatter(command: string, useDocker: boolean): Promise<st
     return undefined
 }
 
-function format(document: vscode.TextDocument, formatter: string, formatterArgs: string[], useDocker: boolean, range?: vscode.Range): Thenable<vscode.TextEdit | undefined> {
+function format(document: vscode.TextDocument, formatter: string, args: string[], range?: vscode.Range): Thenable<vscode.TextEdit | undefined> {
     return new Promise(resolve => {
-        if (!vscode.window.activeTextEditor) {
-            logger.log('Exit formatting. The active textEditor is undefined.')
-            return resolve(undefined)
-        }
-        const options = vscode.window.activeTextEditor.options
-        const tabSize = options.tabSize ? +options.tabSize : 4
-        const useSpaces = options.insertSpaces
-
-        const indent = useSpaces ? ' '.repeat(tabSize): '\\t'
-
         const documentDirectory = path.dirname(document.fileName)
-
         const textToFormat = document.getText(range)
-        const rootFile = lw.root.file.path || document.fileName
-        const replace = replaceArgumentPlaceholders(rootFile, lw.file.tmpDirPath)
-        const args = formatterArgs
-            // Older settings use %TMPFILE% as the input file. Drop it and any existing '-' so we can append one stdin marker last.
-            .filter(arg => arg !== '%TMPFILE%' && arg !== '-')
-            .map(arg => replace(arg).replace(/%INDENT%/g, indent))
-
-        // latexindent prefixes even absolute log names with its cruft directory (default '.').
-        if (!args.some(arg => /^-{1,2}(g|log|logf|logfi|logfil|logfile|c|cr|cru|cruf|cruft)(=|$)/i.test(arg))) {
-            if (process.platform === 'win32' && !useDocker) {
-                args.push('-g', 'NUL')
-            } else {
-                args.push('-c', '/dev', '-g', 'null')
-            }
-        }
-        args.push('-')
-
         logger.logCommand('Formatting LaTeX.', formatter, args)
         const worker = lw.external.spawn(formatter, args, { stdio: 'pipe', cwd: documentDirectory })
         // handle stdout/stderr

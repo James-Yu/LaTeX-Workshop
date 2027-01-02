@@ -34,9 +34,9 @@ class FormattingProvider implements vscode.DocumentFormattingEditProvider, vscod
         return undefined
     }
 
-    public async provideDocumentFormattingEdits(document: vscode.TextDocument, _options: vscode.FormattingOptions, _token: vscode.CancellationToken): Promise<vscode.TextEdit[]> {
+    public async provideDocumentFormattingEdits(document: vscode.TextDocument, options: vscode.FormattingOptions, _token: vscode.CancellationToken): Promise<vscode.TextEdit[]> {
         const edits: vscode.TextEdit[] = []
-        const formatEdit = await this.formatter?.formatDocument(document)
+        const formatEdit = await this.formatter?.formatDocument(document, undefined, options)
         if (formatEdit) {
             // Apply fixers to the formatter output to avoid overlapping ranges.
             formatEdit.newText = applyMathFixer(document, applyQuoteFixer(document, formatEdit.newText))
@@ -48,11 +48,11 @@ class FormattingProvider implements vscode.DocumentFormattingEditProvider, vscod
         return edits
     }
 
-    public async provideDocumentRangeFormattingEdits(document: vscode.TextDocument, range: vscode.Range, _options: vscode.FormattingOptions, _token: vscode.CancellationToken): Promise<vscode.TextEdit[]> {
+    public async provideDocumentRangeFormattingEdits(document: vscode.TextDocument, range: vscode.Range, options: vscode.FormattingOptions, _token: vscode.CancellationToken): Promise<vscode.TextEdit[]> {
         const edits: vscode.TextEdit[] = []
-        const formatEdit = await this.formatter?.formatDocument(document, range)
+        const formatEdit = await this.formatter?.formatDocument(document, range, options)
         if (formatEdit) {
-            const useSpaces = vscode.window.activeTextEditor?.options.insertSpaces ?? true
+            const useSpaces = options.insertSpaces
             const firstLine = document.lineAt(range.start.line)
             // Replace all new line characters with new line and spaces, so that
             // the indentations are added from the second line.
